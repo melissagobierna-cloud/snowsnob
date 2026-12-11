@@ -1,0 +1,709 @@
+{
+  "objects": [
+    {
+      "name": "brillo.001",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -27.33924,
+          3.68641,
+          -6.35815
+        ],
+        "quaternion": [
+          0.061695,
+          0.936334,
+          -0.211005,
+          0.273769
+        ],
+        "scale": [
+          18.61502,
+          13.76991,
+          4.52019
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.5,
+        "maxY": 2.5
+      },
+      "texture": "brillo.png",
+      "material": "brillo"
+    },
+    {
+      "name": "B\u00e9zierCurve",
+      "type": "CURVE",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion": [
+          -0.707107,
+          0.0,
+          0.0,
+          0.707107
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "B\u00e9zierCurve.001",
+      "type": "CURVE",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion": [
+          -0.707107,
+          0.0,
+          0.0,
+          0.707107
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "B\u00e9zierCurve.002",
+      "type": "CURVE",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion": [
+          -0.707107,
+          0.0,
+          0.0,
+          0.707107
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "B\u00e9zierCurve.003",
+      "type": "CURVE",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          -54.41689
+        ],
+        "quaternion": [
+          -0.707107,
+          0.0,
+          0.0,
+          0.707107
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "Camera",
+      "type": "CAMERA",
+      "transform": {
+        "position": [
+          12.07375,
+          -9.49728,
+          -24.82454
+        ],
+        "quaternion": [
+          0.050492,
+          0.948723,
+          -0.19992,
+          0.239599
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "lens": 50.0,
+      "sensor_width": 36.0,
+      "fov_deg": 39.598
+    },
+    {
+      "name": "efecto",
+      "type": "EMPTY",
+      "transform": {
+        "position": [
+          -20.28633,
+          16.92688,
+          -18.31161
+        ],
+        "quaternion": [
+          0.038197,
+          0.940077,
+          -0.319654,
+          0.112331
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "texture": "light_ray.png",
+      "size": 5.76,
+      "offset": [
+        -0.5,
+        -0.5
+      ]
+    },
+    {
+      "name": "Empty.005",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          1.28581,
+          0.50778,
+          -0.00572
+        ],
+        "quaternion": [
+          -0.125947,
+          0.337992,
+          -0.379007,
+          0.852205
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -1.9988,
+        "maxX": 2.6696,
+        "minY": -0.893,
+        "maxY": 1.1078
+      },
+      "texture": "shotgun.png",
+      "material": "Empty.004"
+    },
+    {
+      "name": "Empty.006",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.14502,
+          0.50778,
+          -0.00572
+        ],
+        "quaternion": [
+          0.686665,
+          -0.726015,
+          -0.017135,
+          0.033176
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -1.0714,
+        "maxY": 1.0714
+      },
+      "texture": "shotgun.png",
+      "material": "Empty.001"
+    },
+    {
+      "name": "Empty.007",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.14502,
+          4.21751,
+          -0.00572
+        ],
+        "quaternion": [
+          0.686665,
+          -0.726015,
+          -0.017135,
+          0.033176
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -1.0714,
+        "maxY": 1.0714
+      },
+      "texture": "shotgun.png",
+      "material": "Empty"
+    },
+    {
+      "name": "Empty.008",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          1.43914,
+          5.12657,
+          -0.00572
+        ],
+        "quaternion": [
+          0.370279,
+          0.92788,
+          0.020813,
+          0.038712
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -1.9982,
+        "maxX": 1.9982,
+        "minY": -1.0714,
+        "maxY": 0.6413
+      },
+      "texture": "shotgun.png",
+      "material": "Empty.003"
+    },
+    {
+      "name": "Empty.009",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -2.24592,
+          5.12657,
+          -0.00572
+        ],
+        "quaternion": [
+          -0.02505,
+          -0.04933,
+          0.370017,
+          0.927376
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -1.9982,
+        "maxX": 1.9982,
+        "minY": -1.0714,
+        "maxY": 0.6413
+      },
+      "texture": "shotgun.png",
+      "material": "Empty.002"
+    },
+    {
+      "name": "Empty.013",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.5534,
+          7.54759,
+          0.11185
+        ],
+        "quaternion": [
+          -0.165197,
+          -0.980332,
+          -0.088414,
+          0.061978
+        ],
+        "scale": [
+          0.37512,
+          0.3602,
+          0.94858
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.3658,
+        "maxY": 2.3658
+      },
+      "texture": "trollface.png",
+      "material": "Empty.012"
+    },
+    {
+      "name": "Empty.014",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.5534,
+          7.54759,
+          0.11185
+        ],
+        "quaternion": [
+          0.205699,
+          0.817735,
+          0.198857,
+          0.499453
+        ],
+        "scale": [
+          0.37512,
+          0.3602,
+          0.94858
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.3658,
+        "maxY": 2.3658
+      },
+      "texture": "trollface.png",
+      "material": "Empty.005"
+    },
+    {
+      "name": "Empty.015",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.5739,
+          7.54759,
+          0.11185
+        ],
+        "quaternion": [
+          -0.221979,
+          -0.593449,
+          0.180504,
+          0.752305
+        ],
+        "scale": [
+          0.37512,
+          0.3602,
+          0.94858
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.3658,
+        "maxY": 2.3658
+      },
+      "texture": "trollface.png",
+      "material": "Empty.006"
+    },
+    {
+      "name": "Empty.016",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          -0.5739,
+          7.54759,
+          0.11185
+        ],
+        "quaternion": [
+          -0.285386,
+          -0.917881,
+          0.020277,
+          0.275023
+        ],
+        "scale": [
+          0.37512,
+          0.3602,
+          0.94858
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.3658,
+        "maxY": 2.3658
+      },
+      "texture": "trollface.png",
+      "material": "Empty.007"
+    },
+    {
+      "name": "Empty.018",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          1.76215,
+          4.04021,
+          -24.67377
+        ],
+        "quaternion": [
+          0.030037,
+          0.968809,
+          -0.148241,
+          0.196297
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -2.5,
+        "maxY": 2.5
+      },
+      "texture": "light_ray.png",
+      "material": "Empty.017"
+    },
+    {
+      "name": "ff}.001",
+      "type": "MESH",
+      "transform": {
+        "position": [
+          6.08947,
+          -5.33375,
+          -7.8178
+        ],
+        "quaternion": [
+          0.090474,
+          0.90607,
+          -0.33085,
+          0.247771
+        ],
+        "scale": [
+          2.27647,
+          3.92619,
+          3.83482
+        ]
+      },
+      "bounds": {
+        "minX": -2.5,
+        "maxX": 2.5,
+        "minY": -1.6222,
+        "maxY": 1.6222
+      },
+      "texture": "cloud.png",
+      "material": "ff}"
+    },
+    {
+      "name": "holaa",
+      "type": "EMPTY",
+      "transform": {
+        "position": [
+          -13.91503,
+          12.37384,
+          -20.33766
+        ],
+        "quaternion": [
+          0.090474,
+          0.90607,
+          -0.33085,
+          0.247771
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "texture": "light_ray.png",
+      "size": 5.0,
+      "offset": [
+        -0.5,
+        -0.5
+      ]
+    },
+    {
+      "name": "Light",
+      "type": "LIGHT",
+      "transform": {
+        "position": [
+          4.07625,
+          5.90386,
+          -1.00545
+        ],
+        "quaternion": [
+          -0.284166,
+          0.726942,
+          0.342034,
+          0.523275
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "cameraPath": [
+    {
+      "frame": 1,
+      "position": [
+        12.07375,
+        -9.49728,
+        -24.82454
+      ],
+      "quaternion": [
+        0.050492,
+        0.948723,
+        -0.19992,
+        0.239599
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 9,
+      "position": [
+        12.07375,
+        -9.49728,
+        -24.82454
+      ],
+      "quaternion": [
+        0.050492,
+        0.948723,
+        -0.19992,
+        0.239599
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 24,
+      "position": [
+        26.75512,
+        -1.90089,
+        7.36866
+      ],
+      "quaternion": [
+        0.057285,
+        0.586118,
+        -0.041597,
+        0.807127
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 35,
+      "position": [
+        -23.52637,
+        -2.06096,
+        15.54915
+      ],
+      "quaternion": [
+        0.065714,
+        -0.448624,
+        0.033101,
+        0.890686
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 56,
+      "position": [
+        6.96687,
+        -3.17739,
+        -28.964
+      ],
+      "quaternion": [
+        0.012332,
+        0.986883,
+        -0.092239,
+        0.131918
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 68,
+      "position": [
+        9.07197,
+        -4.68881,
+        -36.69732
+      ],
+      "quaternion": [
+        0.012333,
+        0.986882,
+        -0.092239,
+        0.131927
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 76,
+      "position": [
+        2.68815,
+        -0.10543,
+        -13.2457
+      ],
+      "quaternion": [
+        0.012336,
+        0.986877,
+        -0.092238,
+        0.13196
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "frame": 104,
+      "position": [
+        7.25786,
+        -7.21291,
+        0.6456
+      ],
+      "quaternion": [
+        0.332559,
+        0.55009,
+        -0.253008,
+        0.723044
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SNOWSNOB — Caza al Troll</title>
+  <link rel="stylesheet" href="./styles.css?v=2" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body class="low-gpu">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Damage / Pink Flash Vignette -->
+  <div id="damage-vignette" class="vignette hidden"></div>
+
+  <!-- HUD (visible while playing) -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top-bar">
+      <!-- Top Left: Player stats -->
+      <div class="hud-panel hud-top-left">
+        <div class="brand-mini">SNOWSNOB</div>
+        <div class="stat-row">
+          <span class="label">VIDA</span>
+          <div class="bar-track player-hp-track">
+            <div id="player-hp-bar" class="bar-fill player-hp-fill" style="width: 100%"></div>
+          </div>
+          <span id="player-hp-text" class="val">100</span>
+        </div>
+        <div class="stat-grid">
+          <div><span class="label">PUNTOS</span> <strong id="score-val">0</strong></div>
+          <div><span class="label">RACHA</span> <strong id="combo-val" class="pink-text">x1</strong></div>
+        </div>
+      </div>
+
+      <!-- Top Center: Troll Boss Bar & Wave -->
+      <div class="hud-panel hud-top-center">
+        <div class="boss-header">
+          <span id="wave-label" class="wave-badge">OLEADA 1</span>
+          <span id="boss-name" class="boss-title">EL TROLL DEL ÁRBOL</span>
+          <span id="troll-hp-text" class="boss-hp-num">120 / 120</span>
+        </div>
+        <div class="bar-track boss-hp-track">
+          <div id="troll-hp-bar" class="bar-fill boss-hp-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Performance & GPU Controls -->
+      <div class="hud-panel hud-top-right">
+        <div class="perf-row">
+          <span id="fps-badge" class="fps-badge">60 FPS</span>
+          <button id="gpu-btn" class="mini-btn" title="Cambiar perfil de GPU">GPU: Bajo</button>
+          <button id="mute-btn" class="mini-btn" title="Silenciar / Activar audio">🔊</button>
+        </div>
+        <div class="controls-mini">
+          Clic: Disparar · WASD: Mover · R: Recargar · Esc: Pausa
+        </div>
+      </div>
+    </div>
+
+    <!-- Crosshair & Hitmarker -->
+    <div id="crosshair" class="crosshair">
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bottom"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker" class="hitmarker hidden">
+      <span class="hm-diag hm-1"></span>
+      <span class="hm-diag hm-2"></span>
+      <span class="hm-diag hm-3"></span>
+      <span class="hm-diag hm-4"></span>
+    </div>
+    <div id="crit-callout" class="crit-callout hidden">¡HEADSHOT!</div>
+    <div id="wave-banner" class="wave-banner hidden">OLEADA 2</div>
+
+    <!-- Bottom Right: Weapon Ammo -->
+    <div class="hud-panel hud-bottom-right">
+      <div class="ammo-display">
+        <span id="ammo-val" class="ammo-cur">12</span>
+        <span class="ammo-sep">/</span>
+        <span class="ammo-max">∞</span>
+      </div>
+      <div id="reload-hint" class="reload-hint">[R] Recargar</div>
+    </div>
+  </div>
+
+  <!-- Start / Pause / Game Over Overlay -->
+  <div id="overlay" class="overlay">
+    <div class="card">
+      <div class="badge-pill">ESCENA ORIGINAL BLENDER · OPTIMIZADO GPU</div>
+      <h1 class="title">SNOWSNOB</h1>
+      <p id="overlay-desc" class="subtitle">
+        Dispara al Troll en el parque nevado. Cada disparo lanza brillos rosas optimizados para GPUs de bajo rendimiento. ¡Apunta a la cara Trollface para daño crítico!
+      </p>
+
+      <div id="stats-summary" class="stats-summary hidden">
+        <div class="sum-item"><span>Puntuación</span><strong id="sum-score">0</strong></div>
+        <div class="sum-item"><span>Oleada</span><strong id="sum-wave">1</strong></div>
+        <div class="sum-item"><span>Precisión</span><strong id="sum-acc">0%</strong></div>
+        <div class="sum-item"><span>Headshots</span><strong id="sum-hs">0</strong></div>
+      </div>
+
+      <div class="quality-picker">
+        <span class="qp-label">Perfil de rendimiento GPU:</span>
+        <div class="qp-buttons">
+          <button class="qp-btn active" data-quality="low">Bajo GPU (Recomendado)</button>
+          <button class="qp-btn" data-quality="medium">Balanceado</button>
+          <button class="qp-btn" data-quality="high">Alto</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="play-btn" class="primary-btn">JUGAR AHORA</button>
+      </div>
+
+      <div class="key-hints">
+        <span><b>Ratón</b> Apuntar (o arrastrar)</span>
+        <span><b>Clic / Espacio</b> Disparar brillos</span>
+        <span><b>WASD</b> Esquivar</span>
+        <span><b>R</b> Recargar</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>

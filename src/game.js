@@ -1,0 +1,715 @@
+import * as THREE from 'three';
+import { buildSnowsnobScene } from './sceneBuilder.js';
+import { PinkSparkleSystem } from './sparkles.js';
+import { SoundEngine } from './audio.js';
+
+const canvas = document.getElementById('game-canvas');
+const overlay = document.getElementById('overlay');
+const overlayDesc = document.getElementById('overlay-desc');
+const statsSummary = document.getElementById('stats-summary');
+const playBtn = document.getElementById('play-btn');
+const hud = document.getElementById('hud');
+const damageVignette = document.getElementById('damage-vignette');
+
+const playerHpBar = document.getElementById('player-hp-bar');
+const playerHpText = document.getElementById('player-hp-text');
+const trollHpBar = document.getElementById('troll-hp-bar');
+const trollHpText = document.getElementById('troll-hp-text');
+const waveLabel = document.getElementById('wave-label');
+const scoreVal = document.getElementById('score-val');
+const comboVal = document.getElementById('combo-val');
+const ammoVal = document.getElementById('ammo-val');
+const reloadHint = document.getElementById('reload-hint');
+const fpsBadge = document.getElementById('fps-badge');
+const gpuBtn = document.getElementById('gpu-btn');
+const muteBtn = document.getElementById('mute-btn');
+const crosshair = document.getElementById('crosshair');
+const hitmarker = document.getElementById('hitmarker');
+const critCallout = document.getElementById('crit-callout');
+const waveBanner = document.getElementById('wave-banner');
+
+const sumScore = document.getElementById('sum-score');
+const sumWave = document.getElementById('sum-wave');
+const sumAcc = document.getElementById('sum-acc');
+const sumHs = document.getElementById('sum-hs');
+
+const QUALITY_LABELS = {
+  low: 'GPU: Bajo',
+  medium: 'GPU: Medio',
+  high: 'GPU: Alto',
+};
+
+const QUALITY_DPR = {
+  low: 1.0,
+  medium: 1.35,
+  high: 1.75,
+};
+
+// Renderer configured for maximum low-end GPU efficiency
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: false,
+  powerPreference: 'high-performance',
+  stencil: false,
+  alpha: false,
+});
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = false;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.25, 260);
+camera.rotation.order = 'YXZ';
+
+const sound = new SoundEngine();
+
+const state = {
+  quality: 'low',
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover'
+  score: 0,
+  combo: 1,
+  comboTimer: 0,
+  wave: 1,
+  playerHp: 100,
+  trollHp: 120,
+  trollMaxHp: 120,
+  ammo: 12,
+  maxAmmo: 12,
+  reloading: false,
+  reloadTimer: 0,
+  fireCooldown: 0,
+  shotsFired: 0,
+  shotsHit: 0,
+  headshots: 0,
+  recoilAmount: 0,
+  flashTimer: 0,
+  hitFlashTimer: 0,
+  hitmarkerTimer: 0,
+  critTimer: 0,
+  vignetteTimer: 0,
+  waveTransitionTimer: 0,
+  attackTimer: 2.2,
+  trollKnockback: new THREE.Vector3(),
+  trollOffset: new THREE.Vector3(),
+  trollPhase: 0,
+  walkBobPhase: 0,
+  yaw: 0,
+  pitch: 0,
+  keys: new Set(),
+  dragging: false,
+  dragMoved: false,
+  lastPointerX: 0,
+  lastPointerY: 0,
+};
+
+let world = null;
+let sparkles = null;
+const projectiles = []; // Troll cloud bombs
+
+// Reusable math objects (zero per-frame GC)
+const raycaster = new THREE.Raycaster();
+const ndcCenter = new THREE.Vector2(0, 0);
+const tmpVecA = new THREE.Vector3();
+const tmpVecB = new THREE.Vector3();
+const tmpVecC = new THREE.Vector3();
+const moveForward = new THREE.Vector3();
+const moveRight = new THREE.Vector3();
+const startCamPos = new THREE.Vector3(12.07375, -9.15, -24.82454);
+
+function applyQuality(q) {
+  state.quality = q;
+  document.body.classList.toggle('low-gpu', q === 'low');
+  const maxDpr = QUALITY_DPR[q] || 1.0;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (sparkles) {
+    sparkles.setQuality(q, window.innerHeight, dpr);
+  }
+  gpuBtn.textContent = QUALITY_LABELS[q];
+  document.querySelectorAll('.qp-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.quality === q);
+  });
+}
+
+function aimCameraAtTroll() {
+  if (!world) return;
+  camera.position.copy(startCamPos);
+  camera.lookAt(world.trollRoot.position);
+  const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  state.yaw = euler.y;
+  state.pitch = euler.x;
+}
+
+function updateHUD() {
+  playerHpBar.style.width = `${Math.max(0, state.playerHp)}%`;
+  playerHpText.textContent = Math.max(0, Math.ceil(state.playerHp));
+
+  const trollPct = Math.max(0, (state.trollHp / state.trollMaxHp) * 100);
+  trollHpBar.style.width = `${trollPct}%`;
+  trollHpText.textContent = `${Math.max(0, Math.ceil(state.trollHp))} / ${state.trollMaxHp}`;
+
+  waveLabel.textContent = `OLEADA ${state.wave}`;
+  scoreVal.textContent = state.score.toLocaleString('es-ES');
+  comboVal.textContent = `x${state.combo}`;
+  ammoVal.textContent = state.reloading ? '--' : state.ammo;
+  reloadHint.textContent = state.reloading ? 'Recargando...' : '[R] Recargar';
+  reloadHint.classList.toggle('reloading', state.reloading);
+}
+
+function clearProjectiles() {
+  for (const p of projectiles) {
+    scene.remove(p.mesh);
+    p.mesh.geometry.dispose();
+    p.mesh.material.dispose();
+  }
+  projectiles.length = 0;
+}
+
+function spawnTrollProjectile() {
+  if (!world || state.waveTransitionTimer > 0) return;
+  const geom = new THREE.PlaneGeometry(2.1, 1.36);
+  const mat = new THREE.MeshBasicMaterial({
+    map: world.cloudTex,
+    color: 0xb85cff,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.92,
+  });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.position.copy(world.trollRoot.position).add(new THREE.Vector3(0, 1.0, 0));
+  mesh.renderOrder = 25;
+
+  const vel = new THREE.Vector3()
+    .subVectors(camera.position, mesh.position)
+    .normalize()
+    .multiplyScalar(12.5 + state.wave * 2.2);
+
+  scene.add(mesh);
+  projectiles.push({ mesh, vel, life: 4.5, radius: 1.05 });
+}
+
+function tryPointerLock() {
+  if (!canvas.requestPointerLock) return;
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
+  } catch (_) {
+    // Fallback drag-to-aim remains active
+  }
+}
+
+function startNewGame() {
+  sound.unlock();
+  clearProjectiles();
+  state.score = 0;
+  state.combo = 1;
+  state.comboTimer = 0;
+  state.wave = 1;
+  state.playerHp = 100;
+  state.trollMaxHp = 120;
+  state.trollHp = 120;
+  state.ammo = state.maxAmmo;
+  state.reloading = false;
+  state.shotsFired = 0;
+  state.shotsHit = 0;
+  state.headshots = 0;
+  state.trollPhase = 0;
+  state.trollOffset.set(0, 0, 0);
+  state.trollKnockback.set(0, 0, 0);
+  state.attackTimer = 2.0;
+  state.waveTransitionTimer = 0;
+
+  world.trollRoot.position.copy(world.trollPivot);
+  aimCameraAtTroll();
+
+  state.mode = 'playing';
+  overlay.classList.add('hidden');
+  statsSummary.classList.add('hidden');
+  hud.classList.remove('hidden');
+  updateHUD();
+
+  tryPointerLock();
+}
+
+function triggerGameOver() {
+  state.mode = 'gameover';
+  if (document.pointerLockElement === canvas && document.exitPointerLock) {
+    document.exitPointerLock();
+  }
+  hud.classList.add('hidden');
+  overlay.classList.remove('hidden');
+  statsSummary.classList.remove('hidden');
+  overlayDesc.textContent = '¡El Troll del árbol nevado te ha derrotado! Inténtalo de nuevo y dispara directo a su cara.';
+  playBtn.textContent = 'JUGAR DE NUEVO';
+
+  const acc = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
+  sumScore.textContent = state.score.toLocaleString('es-ES');
+  sumWave.textContent = state.wave;
+  sumAcc.textContent = `${acc}%`;
+  sumHs.textContent = state.headshots;
+}
+
+function startReload() {
+  if (state.reloading || state.ammo === state.maxAmmo || state.mode !== 'playing') return;
+  state.reloading = true;
+  state.reloadTimer = 0.85;
+  sound.playReload();
+  updateHUD();
+}
+
+function shoot() {
+  if (state.mode !== 'playing' || !world || !sparkles) return;
+  if (state.reloading || state.fireCooldown > 0) return;
+
+  if (state.ammo <= 0) {
+    startReload();
+    return;
+  }
+
+  sound.unlock();
+  state.ammo -= 1;
+  state.shotsFired += 1;
+  state.fireCooldown = 0.16;
+  state.recoilAmount = 1.0;
+  state.flashTimer = 0.075;
+
+  crosshair.classList.add('recoil');
+  setTimeout(() => crosshair.classList.remove('recoil'), 75);
+
+  sound.playShot();
+
+  // Compute 3D ray from crosshair center
+  raycaster.setFromCamera(ndcCenter, camera);
+
+  // Spawn glowing pink sparkles directly from the pistol barrel in the hand!
+  world.muzzleAnchor.getWorldPosition(tmpVecA);
+  tmpVecB.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 26);
+  tmpVecC.subVectors(tmpVecB, tmpVecA).normalize();
+  sparkles.emitMuzzleBurst(tmpVecA, tmpVecC, state.quality);
+
+  world.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+  world.muzzleFlashMat.opacity = 0.95;
+
+  // 1. Check projectile interception first
+  let hitSomething = false;
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    const distToRay = raycaster.ray.distanceSqToPoint(p.mesh.position);
+    if (distToRay <= p.radius * p.radius * 1.45) {
+      sparkles.emitImpactBurst(p.mesh.position, false, state.quality);
+      sound.playHit(false);
+      state.score += 35 * state.combo;
+      state.shotsHit += 1;
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      projectiles.splice(i, 1);
+      hitSomething = true;
+      showHitmarker(false);
+      break;
+    }
+  }
+
+  // 2. Check Troll hit
+  if (!hitSomething && state.waveTransitionTimer <= 0) {
+    const hits = raycaster.intersectObjects(world.hitTargets, false);
+    if (hits.length > 0) {
+      const hit = hits[0];
+      const isHead = Boolean(hit.object.userData.isHead);
+      const dmg = isHead ? 36 : 18;
+
+      state.trollHp -= dmg;
+      state.shotsHit += 1;
+      if (isHead) state.headshots += 1;
+      state.score += (isHead ? 150 : 75) * state.combo;
+      state.combo = Math.min(8, state.combo + 1);
+      state.comboTimer = 2.6;
+      state.hitFlashTimer = 0.1;
+
+      // Slight knockback away from shot
+      state.trollKnockback.addScaledVector(raycaster.ray.direction, isHead ? 1.5 : 0.85);
+
+      sparkles.emitImpactBurst(hit.point, isHead, state.quality);
+      sound.playHit(isHead);
+      showHitmarker(isHead);
+
+      if (state.trollHp <= 0) {
+        onTrollDefeated();
+      }
+      hitSomething = true;
+    }
+  }
+
+  // 3. Miss puff at horizon/trees
+  if (!hitSomething) {
+    state.combo = 1;
+    tmpVecB.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 22);
+    sparkles.emitImpactBurst(tmpVecB, false, 'low');
+  }
+
+  if (state.ammo === 0) {
+    startReload();
+  }
+  updateHUD();
+}
+
+function showHitmarker(isCrit) {
+  hitmarker.classList.remove('hidden');
+  hitmarker.classList.toggle('crit', isCrit);
+  state.hitmarkerTimer = 0.14;
+  if (isCrit) {
+    critCallout.classList.remove('hidden');
+    state.critTimer = 0.45;
+  }
+}
+
+function onTrollDefeated() {
+  clearProjectiles();
+  const center = world.trollRoot.position;
+  sparkles.emitImpactBurst(center, true, state.quality);
+  sparkles.emitImpactBurst(tmpVecA.copy(center).add(new THREE.Vector3(0, 3.2, 0)), true, state.quality);
+  sound.playWaveClear();
+
+  state.score += 500 * state.wave;
+  state.wave += 1;
+  state.trollMaxHp = 120 + (state.wave - 1) * 55;
+  state.trollHp = state.trollMaxHp;
+  state.playerHp = Math.min(100, state.playerHp + 25);
+  state.waveTransitionTimer = 1.65;
+
+  waveBanner.textContent = `OLEADA ${state.wave}`;
+  waveBanner.classList.remove('hidden');
+  updateHUD();
+}
+
+function setupInput() {
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    applyQuality(state.quality);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    state.keys.add(code);
+    if (code === 'KeyR') startReload();
+    if (code === 'Space' && state.mode === 'playing') {
+      e.preventDefault();
+      shoot();
+    }
+    if (code === 'Escape' && state.mode === 'playing' && document.pointerLockElement !== canvas) {
+      pauseGame();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    state.keys.delete(e.code);
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) {
+      state.dragging = false;
+    }
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (state.mode !== 'playing') return;
+    if (e.button !== 0) return;
+
+    if (document.pointerLockElement === canvas) {
+      shoot();
+      return;
+    }
+
+    // Attempt pointer lock, and also support drag-to-aim + click-to-shoot fallback
+    state.dragging = true;
+    state.dragMoved = false;
+    state.lastPointerX = e.clientX;
+    state.lastPointerY = e.clientY;
+    tryPointerLock();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (state.mode !== 'playing') return;
+    const sens = 0.0022;
+    if (document.pointerLockElement === canvas) {
+      state.yaw -= e.movementX * sens;
+      state.pitch = THREE.MathUtils.clamp(state.pitch - e.movementY * sens, -1.1, 1.15);
+    } else if (state.dragging) {
+      const dx = e.clientX - state.lastPointerX;
+      const dy = e.clientY - state.lastPointerY;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) state.dragMoved = true;
+      state.yaw -= dx * sens * 1.4;
+      state.pitch = THREE.MathUtils.clamp(state.pitch - dy * sens * 1.4, -1.1, 1.15);
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (state.mode !== 'playing') return;
+    if (state.dragging && !state.dragMoved && document.pointerLockElement !== canvas && e.button === 0) {
+      shoot();
+    }
+    state.dragging = false;
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (state.mode === 'paused') {
+      resumeGame();
+    } else {
+      startNewGame();
+    }
+  });
+
+  gpuBtn.addEventListener('click', () => {
+    const order = ['low', 'medium', 'high'];
+    const next = order[(order.indexOf(state.quality) + 1) % order.length];
+    applyQuality(next);
+  });
+
+  muteBtn.addEventListener('click', () => {
+    sound.setMuted(!sound.muted);
+    muteBtn.textContent = sound.muted ? '🔇' : '🔊';
+  });
+
+  document.querySelectorAll('.qp-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyQuality(btn.dataset.quality));
+  });
+}
+
+function pauseGame() {
+  state.mode = 'paused';
+  overlay.classList.remove('hidden');
+  statsSummary.classList.add('hidden');
+  overlayDesc.textContent = 'Juego en pausa. Pulsa continuar para seguir disparando brillos rosas al Troll.';
+  playBtn.textContent = 'CONTINUAR';
+}
+
+function resumeGame() {
+  state.mode = 'playing';
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  tryPointerLock();
+}
+
+// FPS monitoring
+let fpsFrames = 0;
+let fpsAccum = 0;
+
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const elapsed = now * 0.001;
+
+  // FPS meter
+  fpsFrames += 1;
+  fpsAccum += dt;
+  if (fpsAccum >= 0.5) {
+    const fps = Math.round(fpsFrames / fpsAccum);
+    fpsBadge.textContent = `${fps} FPS`;
+    fpsFrames = 0;
+    fpsAccum = 0;
+  }
+
+  if (!world || !sparkles) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Menu idle orbit preview inspired by Untitled.blend CameraAction
+  if (state.mode === 'menu' || state.mode === 'gameover') {
+    const angle = elapsed * 0.18;
+    camera.position.set(
+      Math.cos(angle) * 26,
+      -8.5 + Math.sin(elapsed * 0.6) * 0.8,
+      Math.sin(angle) * 26
+    );
+    camera.lookAt(0, 3.6, 0);
+  } else if (state.mode === 'playing') {
+    // Player movement (WASD / Arrows)
+    camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ');
+
+    let moveX = 0;
+    let moveZ = 0;
+    if (state.keys.has('KeyW') || state.keys.has('ArrowUp')) moveZ += 1;
+    if (state.keys.has('KeyS') || state.keys.has('ArrowDown')) moveZ -= 1;
+    if (state.keys.has('KeyD') || state.keys.has('ArrowRight')) moveX += 1;
+    if (state.keys.has('KeyA') || state.keys.has('ArrowLeft')) moveX -= 1;
+
+    if (moveX !== 0 || moveZ !== 0) {
+      moveForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      moveRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      tmpVecA
+        .set(0, 0, 0)
+        .addScaledVector(moveForward, moveZ)
+        .addScaledVector(moveRight, moveX)
+        .normalize()
+        .multiplyScalar(13.5 * dt);
+      camera.position.add(tmpVecA);
+
+      // Keep inside snowy clearing
+      const horizLen = Math.hypot(camera.position.x, camera.position.z);
+      if (horizLen > 34) {
+        const s = 34 / horizLen;
+        camera.position.x *= s;
+        camera.position.z *= s;
+      }
+      state.walkBobPhase += dt * 9.5;
+    } else {
+      state.walkBobPhase += dt * 1.8;
+    }
+    camera.position.y = -9.15 + Math.sin(state.walkBobPhase) * (moveX || moveZ ? 0.12 : 0.03);
+  }
+
+  // Timers
+  if (state.fireCooldown > 0) state.fireCooldown -= dt;
+  if (state.reloading) {
+    state.reloadTimer -= dt;
+    if (state.reloadTimer <= 0) {
+      state.reloading = false;
+      state.ammo = state.maxAmmo;
+      updateHUD();
+    }
+  }
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0 && state.combo > 1) {
+      state.combo = 1;
+      updateHUD();
+    }
+  }
+  if (state.hitmarkerTimer > 0) {
+    state.hitmarkerTimer -= dt;
+    if (state.hitmarkerTimer <= 0) hitmarker.classList.add('hidden');
+  }
+  if (state.critTimer > 0) {
+    state.critTimer -= dt;
+    if (state.critTimer <= 0) critCallout.classList.add('hidden');
+  }
+  if (state.vignetteTimer > 0) {
+    state.vignetteTimer -= dt;
+    if (state.vignetteTimer <= 0) damageVignette.classList.add('hidden');
+  }
+  if (state.waveTransitionTimer > 0) {
+    state.waveTransitionTimer -= dt;
+    if (state.waveTransitionTimer <= 0) waveBanner.classList.add('hidden');
+  }
+
+  // First-person hand + gun recoil & sway
+  state.recoilAmount = Math.max(0, state.recoilAmount - dt * 6.5);
+  const reloadDip = state.reloading ? Math.sin((1 - state.reloadTimer / 0.85) * Math.PI) * 0.2 : 0;
+  world.weaponGroup.position.set(
+    world.weaponBasePos.x + Math.sin(state.walkBobPhase * 0.5) * 0.008,
+    world.weaponBasePos.y + Math.abs(Math.cos(state.walkBobPhase * 0.5)) * 0.008 + state.recoilAmount * 0.035 - reloadDip,
+    world.weaponBasePos.z + state.recoilAmount * 0.075
+  );
+  world.weaponGroup.rotation.set(state.recoilAmount * 0.24 - reloadDip * 1.1, 0, -state.recoilAmount * 0.08);
+
+  if (state.flashTimer > 0) {
+    state.flashTimer -= dt;
+    world.muzzleFlashMat.opacity = Math.max(0, state.flashTimer / 0.075);
+  } else {
+    world.muzzleFlashMat.opacity = 0;
+  }
+
+  // Troll animation & AI movement
+  const speedMul = 1 + (state.wave - 1) * 0.28;
+  state.trollPhase += dt * 1.25 * speedMul;
+
+  if (state.mode === 'playing' && state.waveTransitionTimer <= 0) {
+    const targetX = Math.sin(state.trollPhase) * (6.5 + Math.min(8, state.wave * 1.4));
+    const targetY = Math.sin(state.trollPhase * 1.7) * 1.8;
+    const targetZ = Math.cos(state.trollPhase * 0.85) * 5.2;
+    state.trollOffset.x = THREE.MathUtils.lerp(state.trollOffset.x, targetX, dt * 2.5);
+    state.trollOffset.y = THREE.MathUtils.lerp(state.trollOffset.y, targetY, dt * 2.5);
+    state.trollOffset.z = THREE.MathUtils.lerp(state.trollOffset.z, targetZ, dt * 2.5);
+
+    state.attackTimer -= dt;
+    if (state.attackTimer <= 0) {
+      spawnTrollProjectile();
+      state.attackTimer = Math.max(1.05, 2.7 - state.wave * 0.28);
+    }
+  } else {
+    state.trollOffset.set(0, Math.sin(elapsed * 1.5) * 0.45, 0);
+  }
+
+  state.trollKnockback.multiplyScalar(Math.max(0, 1 - dt * 8));
+  world.trollRoot.position.copy(world.trollPivot).add(state.trollOffset).add(state.trollKnockback);
+
+  // Subtle Troll limb & head wobble
+  world.trollAnchor.rotation.z = Math.sin(elapsed * 2.2) * 0.06;
+  for (const part of world.trollHeadParts) {
+    part.position.y = part.userData.basePos.y + Math.sin(elapsed * 4.5) * 0.1;
+  }
+
+  // Hit flash tint on Troll
+  if (state.hitFlashTimer > 0) {
+    state.hitFlashTimer -= dt;
+    for (const m of world.trollMaterials) m.color.setHex(0xff7ae5);
+  } else {
+    for (const m of world.trollMaterials) m.color.setHex(0xffffff);
+  }
+
+  // Update Troll projectiles
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.life -= dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.lookAt(camera.position);
+
+    if (p.mesh.position.distanceTo(camera.position) < 1.65 && state.mode === 'playing') {
+      state.playerHp -= 15;
+      state.combo = 1;
+      state.vignetteTimer = 0.28;
+      damageVignette.classList.remove('hidden');
+      sound.playPlayerHit();
+      updateHUD();
+      p.life = 0;
+      if (state.playerHp <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      projectiles.splice(i, 1);
+    }
+  }
+
+  // Subtle cloud drift
+  for (const cl of world.clouds) {
+    cl.position.x = cl.userData.basePos.x + Math.sin(elapsed * 0.25 + cl.userData.phase) * 1.1;
+  }
+
+  // Ambient tree pink sparkles (brillo.001) + light winter snow
+  if (world.brilloMesh) {
+    sparkles.emitAmbientSnowAndPink(camera.position, world.brilloMesh.position, dt, state.quality);
+  }
+  sparkles.update(dt);
+
+  renderer.render(scene, camera);
+}
+
+async function init() {
+  applyQuality('low');
+  setupInput();
+  world = await buildSnowsnobScene(scene, camera);
+  sparkles = new PinkSparkleSystem(scene, world.brilloImage);
+  applyQuality(state.quality);
+  aimCameraAtTroll();
+  requestAnimationFrame(animate);
+}
+
+init().catch((err) => {
+  console.error('Error initializing Snowsnob:', err);
+  overlayDesc.textContent = `Error cargando la escena: ${err.message}`;
+});

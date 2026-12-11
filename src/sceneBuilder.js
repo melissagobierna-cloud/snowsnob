@@ -1,0 +1,330 @@
+import * as THREE from 'three';
+
+function makeQuadFromBounds(bounds) {
+  const w = bounds.maxX - bounds.minX;
+  const h = bounds.maxY - bounds.minY;
+  const cx = (bounds.minX + bounds.maxX) * 0.5;
+  const cy = (bounds.minY + bounds.maxY) * 0.5;
+  const geom = new THREE.PlaneGeometry(w, h);
+  if (Math.abs(cx) > 1e-4 || Math.abs(cy) > 1e-4) {
+    geom.translate(cx, cy, 0);
+  }
+  return geom;
+}
+
+function applyTransform(obj, t) {
+  obj.position.set(t.position[0], t.position[1], t.position[2]);
+  obj.quaternion.set(t.quaternion[0], t.quaternion[1], t.quaternion[2], t.quaternion[3]);
+  obj.scale.set(t.scale[0], t.scale[1], t.scale[2]);
+}
+
+function createSnowFloorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+  grad.addColorStop(0.0, 'rgba(232, 239, 248, 0.92)');
+  grad.addColorStop(0.55, 'rgba(218, 228, 240, 0.65)');
+  grad.addColorStop(1.0, 'rgba(208, 219, 232, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle icy grain
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.25)' : 'rgba(180,198,220,0.22)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+export async function buildSnowsnobScene(scene, camera) {
+  const res = await fetch('./assets/scene_data.json');
+  const sceneData = await res.json();
+
+  const loader = new THREE.TextureLoader();
+  const loadTex = (filename, isEnv = false) =>
+    new Promise((resolve, reject) => {
+      loader.load(
+        `./assets/textures/${filename}`,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = !isEnv;
+          tex.minFilter = isEnv ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          resolve(tex);
+        },
+        undefined,
+        reject
+      );
+    });
+
+  const [envTex, shotgunTex, trollTex, cloudTex, brilloTex, lightRayTex, handGunTex] =
+    await Promise.all([
+      loadTex('snowy_park_env.jpg', true),
+      loadTex('shotgun.png'),
+      loadTex('trollface.png'),
+      loadTex('cloud.png'),
+      loadTex('brillo.png'),
+      loadTex('light_ray.png'),
+      loadTex('hand_gun.png'),
+    ]);
+
+  // 1. Sky Dome preserving snowy_park_01_4k.exr background
+  const skyGeo = new THREE.SphereGeometry(175, 28, 16);
+  const skyMat = new THREE.MeshBasicMaterial({
+    map: envTex,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  // Align snowy tree behind brillo.001 as in Untitled.blend
+  skyDome.rotation.y = Math.PI * 0.62;
+  scene.add(skyDome);
+
+  // Subtle matching horizon fog for seamless snow blending
+  scene.fog = new THREE.FogExp2(0xd5dfea, 0.0072);
+
+  // 2. Soft snowy clearing floor so player can walk around with WASD
+  const floorGeo = new THREE.PlaneGeometry(150, 150);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floorMat = new THREE.MeshBasicMaterial({
+    map: createSnowFloorTexture(),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.78,
+  });
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.position.set(0, -10.2, -5);
+  scene.add(floorMesh);
+
+  // 3. Reconstruct Troll Rig from Empty.005..Empty.009 + Empty.013..Empty.016
+  const trollRoot = new THREE.Group();
+  const trollAnchor = new THREE.Group();
+  trollRoot.add(trollAnchor);
+
+  const trollBodyParts = [];
+  const trollHeadParts = [];
+  const trollMaterials = [];
+  const clouds = [];
+  const lightRays = [];
+  let brilloMesh = null;
+  let camMeta = null;
+
+  const TROLL_BODY_NAMES = new Set(['Empty.005', 'Empty.006', 'Empty.007', 'Empty.008', 'Empty.009']);
+  const TROLL_HEAD_NAMES = new Set(['Empty.013', 'Empty.014', 'Empty.015', 'Empty.016']);
+
+  // Troll center pivot around torso/chest (0, 3.8, 0) in Three.js space
+  const TROLL_PIVOT = new THREE.Vector3(0, 3.8, 0);
+  trollRoot.position.copy(TROLL_PIVOT);
+
+  for (const obj of sceneData.objects) {
+    if (obj.type === 'CAMERA') {
+      camMeta = obj;
+      continue;
+    }
+
+    if (TROLL_BODY_NAMES.has(obj.name) || TROLL_HEAD_NAMES.has(obj.name)) {
+      const isHead = TROLL_HEAD_NAMES.has(obj.name);
+      const geom = makeQuadFromBounds(obj.bounds);
+      const mat = new THREE.MeshBasicMaterial({
+        map: isHead ? trollTex : shotgunTex,
+        side: THREE.DoubleSide,
+        alphaTest: 0.35,
+        transparent: false,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      applyTransform(mesh, obj.transform);
+      // Offset relative to TROLL_PIVOT so Troll moves cleanly as one entity
+      mesh.position.sub(TROLL_PIVOT);
+      mesh.userData = {
+        isTroll: true,
+        isHead,
+        basePos: mesh.position.clone(),
+        baseQuat: mesh.quaternion.clone(),
+      };
+      trollAnchor.add(mesh);
+      trollMaterials.push(mat);
+      if (isHead) trollHeadParts.push(mesh);
+      else trollBodyParts.push(mesh);
+      continue;
+    }
+
+    if (obj.name === 'brillo.001') {
+      const geom = makeQuadFromBounds(obj.bounds);
+      const mat = new THREE.MeshBasicMaterial({
+        map: brilloTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.92,
+        fog: false,
+      });
+      brilloMesh = new THREE.Mesh(geom, mat);
+      applyTransform(brilloMesh, obj.transform);
+      brilloMesh.renderOrder = 20;
+      scene.add(brilloMesh);
+      continue;
+    }
+
+    if (obj.name === 'ff}.001') {
+      const geom = makeQuadFromBounds(obj.bounds);
+      const mat = new THREE.MeshBasicMaterial({
+        map: cloudTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.94,
+      });
+      const heroCloud = new THREE.Mesh(geom, mat);
+      applyTransform(heroCloud, obj.transform);
+      heroCloud.renderOrder = 15;
+      heroCloud.userData = {
+        basePos: heroCloud.position.clone(),
+        phase: 0,
+      };
+      scene.add(heroCloud);
+      clouds.push(heroCloud);
+      continue;
+    }
+
+    if (obj.name === 'Empty.018' || obj.name === 'efecto' || obj.name === 'holaa') {
+      const geom = obj.bounds
+        ? makeQuadFromBounds(obj.bounds)
+        : new THREE.PlaneGeometry(obj.size || 5.0, obj.size || 5.0);
+      const mat = new THREE.MeshBasicMaterial({
+        map: lightRayTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.16,
+        fog: false,
+      });
+      const rayMesh = new THREE.Mesh(geom, mat);
+      applyTransform(rayMesh, obj.transform);
+      rayMesh.renderOrder = 18;
+      scene.add(rayMesh);
+      lightRays.push(rayMesh);
+    }
+  }
+
+  // Add 3 extra framing clouds around the snowy park perimeter (using same cloud.png texture, 0 extra VRAM!)
+  const extraCloudPlacements = [
+    { pos: [-19, -4.5, -12], rotY: 0.7, scale: [2.4, 2.4, 2.4] },
+    { pos: [21, -3.5, 10], rotY: -0.9, scale: [2.8, 2.6, 2.6] },
+    { pos: [-11, -5.2, 18], rotY: 2.5, scale: [3.1, 2.8, 2.8] },
+  ];
+  extraCloudPlacements.forEach((cfg, idx) => {
+    const geom = new THREE.PlaneGeometry(5, 3.24);
+    const mat = new THREE.MeshBasicMaterial({
+      map: cloudTex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.8,
+    });
+    const m = new THREE.Mesh(geom, mat);
+    m.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+    m.rotation.y = cfg.rotY;
+    m.scale.set(cfg.scale[0], cfg.scale[1], cfg.scale[2]);
+    m.renderOrder = 14;
+    m.userData = { basePos: m.position.clone(), phase: idx + 1.5 };
+    scene.add(m);
+    clouds.push(m);
+  });
+
+  // Invisible generous hit capsules/spheres parented to trollAnchor for reliable fast shooting
+  const bodyHitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 6.2, 2.6),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  bodyHitMesh.position.set(0, -0.7, 0);
+  bodyHitMesh.userData = { isTroll: true, isHead: false };
+  trollAnchor.add(bodyHitMesh);
+
+  const headHitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1.75, 10, 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  headHitMesh.position.set(-0.55, 3.75, 0.11);
+  headHitMesh.userData = { isTroll: true, isHead: true };
+  trollAnchor.add(headHitMesh);
+
+  scene.add(trollRoot);
+
+  // 4. First-Person Hand + Gun attached to Camera
+  const weaponGroup = new THREE.Group();
+  const aspect = 1024 / 863;
+  const weaponHeight = 0.44;
+  const weaponGeo = new THREE.PlaneGeometry(weaponHeight * aspect, weaponHeight);
+  const weaponMat = new THREE.MeshBasicMaterial({
+    map: handGunTex,
+    transparent: true,
+    alphaTest: 0.06,
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+  });
+  const weaponMesh = new THREE.Mesh(weaponGeo, weaponMat);
+  weaponMesh.renderOrder = 100;
+  weaponGroup.add(weaponMesh);
+
+  // Pink muzzle flash quad right over the gun barrel sights in hand_gun.png
+  const flashGeo = new THREE.PlaneGeometry(0.24, 0.24);
+  const flashMat = new THREE.MeshBasicMaterial({
+    map: brilloTex,
+    color: 0xff7be8,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0,
+    fog: false,
+  });
+  const muzzleFlash = new THREE.Mesh(flashGeo, flashMat);
+  muzzleFlash.position.set(-0.105, 0.095, -0.02);
+  muzzleFlash.renderOrder = 101;
+  weaponGroup.add(muzzleFlash);
+
+  // 3D world-space spawn anchor for the pink sparkle stream
+  const muzzleAnchor = new THREE.Object3D();
+  muzzleAnchor.position.set(-0.105, 0.095, -0.15);
+  weaponGroup.add(muzzleAnchor);
+
+  const WEAPON_BASE_POS = new THREE.Vector3(0.16, -0.16, -0.58);
+  weaponGroup.position.copy(WEAPON_BASE_POS);
+  camera.add(weaponGroup);
+  scene.add(camera);
+
+  return {
+    trollRoot,
+    trollAnchor,
+    trollPivot: TROLL_PIVOT,
+    trollBodyParts,
+    trollHeadParts,
+    trollMaterials,
+    hitTargets: [headHitMesh, bodyHitMesh, ...trollHeadParts, ...trollBodyParts],
+    brilloMesh,
+    brilloImage: brilloTex.image,
+    clouds,
+    cloudTex,
+    lightRays,
+    weaponGroup,
+    weaponBasePos: WEAPON_BASE_POS,
+    muzzleFlash,
+    muzzleFlashMat: flashMat,
+    muzzleAnchor,
+    camMeta,
+  };
+}
