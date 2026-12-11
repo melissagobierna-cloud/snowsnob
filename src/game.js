@@ -24,6 +24,11 @@ const comboVal = document.getElementById('combo-val');
 const ammoVal = document.getElementById('ammo-val');
 const reloadHint = document.getElementById('reload-hint');
 const muteBtn = document.getElementById('mute-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const touchMovePad = document.getElementById('touch-move-pad');
+const touchMoveKnob = document.getElementById('touch-move-knob');
+const touchFireBtn = document.getElementById('touch-fire-btn');
+const touchReloadBtn = document.getElementById('touch-reload-btn');
 const crosshair = document.getElementById('crosshair');
 const hitmarker = document.getElementById('hitmarker');
 const critCallout = document.getElementById('crit-callout');
@@ -56,11 +61,12 @@ const sound = new SoundEngine();
 const videoPool = new VideoAttackPool();
 
 const bossName = document.getElementById('boss-name');
+const MAX_LEVELS = 2;
 
 const state = {
   quality: 'low',
   version: 'xp',
-  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'round_explode' | 'exploding' | 'screamer' | 'gameover'
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'round_explode' | 'exploding' | 'screamer' | 'victory' | 'gameover'
   score: 0,
   combo: 1,
   comboTimer: 0,
@@ -102,6 +108,8 @@ const state = {
   yaw: 0,
   pitch: 0,
   keys: new Set(),
+  touchMoveX: 0,
+  touchMoveZ: 0,
   dragging: false,
   dragMoved: false,
   lastPointerX: 0,
@@ -125,11 +133,18 @@ const tmpDanceQuat = new THREE.Quaternion();
 const startCamPos = new THREE.Vector3(12.07375, -9.15, -24.82454);
 
 function applyRenderScale() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const aspect = w / Math.max(1, h);
+  camera.aspect = aspect;
+  camera.fov = aspect < 0.85 ? 72 : aspect < 1.15 ? 60 : 50;
+  camera.updateProjectionMatrix();
+
   const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   renderer.setPixelRatio(dpr);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.setSize(w, h, false);
   if (sparkles) {
-    sparkles.setQuality('low', window.innerHeight, dpr);
+    sparkles.setQuality('low', h, dpr);
   }
 }
 
@@ -150,7 +165,7 @@ function updateHUD() {
   trollHpBar.style.width = `${trollPct}%`;
   trollHpText.textContent = `${Math.max(0, Math.ceil(state.trollHp))} / ${state.trollMaxHp}`;
 
-  waveLabel.textContent = `NIVEL ${state.wave}`;
+  waveLabel.textContent = `NIVEL ${state.wave} / ${MAX_LEVELS}`;
   scoreVal.textContent = state.score.toLocaleString('es-ES');
   comboVal.textContent = `x${state.combo}`;
   ammoVal.textContent = state.reloading ? '--' : state.ammo;
@@ -201,6 +216,7 @@ function spawnTrollProjectile(lateralOffset = 0) {
 }
 
 function tryPointerLock() {
+  if (document.body.classList.contains('touch-active')) return;
   if (!canvas.requestPointerLock) return;
   try {
     const p = canvas.requestPointerLock();
@@ -228,6 +244,8 @@ function startNewGame() {
   state.ammo = state.maxAmmo;
   state.reloading = false;
   state.firingHeld = false;
+  state.touchMoveX = 0;
+  state.touchMoveZ = 0;
   state.invulnTimer = 0;
   state.shotsFired = 0;
   state.shotsHit = 0;
@@ -283,9 +301,19 @@ function triggerDeathSequence() {
   sound.playExplosion();
 }
 
+function showEndStats() {
+  const acc = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
+  sumScore.textContent = state.score.toLocaleString('es-ES');
+  sumWave.textContent = `${state.wave} / ${MAX_LEVELS}`;
+  sumAcc.textContent = `${acc}%`;
+  sumHs.textContent = state.headshots;
+}
+
 function triggerGameOver() {
   state.mode = 'gameover';
   state.firingHeld = false;
+  state.touchMoveX = 0;
+  state.touchMoveZ = 0;
   if (screamerOverlay) screamerOverlay.classList.add('hidden');
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
@@ -294,12 +322,30 @@ function triggerGameOver() {
   if (overlayTitle) overlayTitle.textContent = 'GAME OVER';
   overlayDesc.textContent = 'Has sido eliminado. Inténtalo de nuevo.';
   playBtn.textContent = 'JUGAR DE NUEVO';
+  showEndStats();
+}
 
-  const acc = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
-  sumScore.textContent = state.score.toLocaleString('es-ES');
-  sumWave.textContent = state.wave;
-  sumAcc.textContent = `${acc}%`;
-  sumHs.textContent = state.headshots;
+function triggerVictory() {
+  state.mode = 'victory';
+  state.firingHeld = false;
+  state.touchMoveX = 0;
+  state.touchMoveZ = 0;
+  sound.stopSong();
+  clearProjectiles();
+  if (document.pointerLockElement === canvas && document.exitPointerLock) {
+    document.exitPointerLock();
+  }
+  if (world.resetExplosion) world.resetExplosion();
+  if (world.houseAndShadow) world.houseAndShadow.reset();
+  hud.classList.add('hidden');
+  damageVignette.classList.add('hidden');
+  overlay.classList.remove('hidden');
+  statsSummary.classList.remove('hidden');
+
+  if (overlayTitle) overlayTitle.textContent = '¡VICTORIA!';
+  overlayDesc.textContent = 'Derrotaste al Troll y el mundo explotó por completo.';
+  playBtn.textContent = 'JUGAR DE NUEVO';
+  showEndStats();
 }
 
 function startReload() {
@@ -459,6 +505,11 @@ function onTrollDefeated() {
 }
 
 function finishRoundExplosion() {
+  if (state.wave >= MAX_LEVELS) {
+    triggerVictory();
+    return;
+  }
+
   if (world.resetExplosion) {
     world.resetExplosion();
   }
@@ -475,7 +526,7 @@ function finishRoundExplosion() {
   state.mode = 'playing';
   damageVignette.classList.add('hidden');
 
-  waveBanner.textContent = `NIVEL ${state.wave}`;
+  waveBanner.textContent = `NIVEL ${state.wave} / ${MAX_LEVELS}`;
   waveBanner.classList.remove('hidden');
   updateHUD();
 }
@@ -571,6 +622,158 @@ function setupInput() {
     videoPool.setMuted(sound.muted);
     muteBtn.textContent = sound.muted ? '🔇' : '🔊';
   });
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener('click', () => {
+      if (state.mode === 'playing') pauseGame();
+    });
+  }
+
+  // Mobile multi-touch controls (joystick + independent canvas aim + fire/reload buttons)
+  let moveTouchId = null;
+  let aimTouchId = null;
+  let aimStartX = 0;
+  let aimStartY = 0;
+  let aimLastX = 0;
+  let aimLastY = 0;
+  let aimMoved = false;
+
+  const resetKnob = () => {
+    state.touchMoveX = 0;
+    state.touchMoveZ = 0;
+    if (touchMoveKnob) touchMoveKnob.style.transform = 'translate(-50%, -50%)';
+  };
+
+  if (touchMovePad) {
+    const handlePadMove = (touch) => {
+      const rect = touchMovePad.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = rect.width * 0.38;
+      let dx = touch.clientX - cx;
+      let dy = touch.clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) {
+        dx = (dx / d) * maxR;
+        dy = (dy / d) * maxR;
+      }
+      state.touchMoveX = dx / maxR;
+      state.touchMoveZ = -dy / maxR;
+      if (touchMoveKnob) {
+        touchMoveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      }
+    };
+
+    touchMovePad.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      document.body.classList.add('touch-active');
+      if (moveTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        moveTouchId = t.identifier;
+        handlePadMove(t);
+      }
+    }, { passive: false });
+
+    touchMovePad.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === moveTouchId) {
+          handlePadMove(t);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endPad = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === moveTouchId) {
+          moveTouchId = null;
+          resetKnob();
+          break;
+        }
+      }
+    };
+    touchMovePad.addEventListener('touchend', endPad);
+    touchMovePad.addEventListener('touchcancel', endPad);
+  }
+
+  if (touchFireBtn) {
+    touchFireBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      document.body.classList.add('touch-active');
+      touchFireBtn.classList.add('active');
+      if (state.mode === 'playing') {
+        state.firingHeld = true;
+        shoot();
+      }
+    }, { passive: false });
+
+    const endFire = (e) => {
+      e.preventDefault();
+      touchFireBtn.classList.remove('active');
+      state.firingHeld = false;
+    };
+    touchFireBtn.addEventListener('touchend', endFire, { passive: false });
+    touchFireBtn.addEventListener('touchcancel', endFire, { passive: false });
+  }
+
+  if (touchReloadBtn) {
+    touchReloadBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      startReload();
+    }, { passive: false });
+  }
+
+  canvas.addEventListener('touchstart', (e) => {
+    document.body.classList.add('touch-active');
+    if (state.mode !== 'playing') return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (aimTouchId === null && t.identifier !== moveTouchId) {
+        aimTouchId = t.identifier;
+        aimStartX = t.clientX;
+        aimStartY = t.clientY;
+        aimLastX = t.clientX;
+        aimLastY = t.clientY;
+        aimMoved = false;
+        break;
+      }
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (state.mode !== 'playing') return;
+    e.preventDefault();
+    const touchSens = 0.0042;
+    for (const t of e.changedTouches) {
+      if (t.identifier === aimTouchId) {
+        const dx = t.clientX - aimLastX;
+        const dy = t.clientY - aimLastY;
+        aimLastX = t.clientX;
+        aimLastY = t.clientY;
+        if (Math.hypot(t.clientX - aimStartX, t.clientY - aimStartY) > 10) {
+          aimMoved = true;
+        }
+        state.yaw -= dx * touchSens;
+        state.pitch = THREE.MathUtils.clamp(state.pitch - dy * touchSens, -1.1, 1.15);
+        break;
+      }
+    }
+  }, { passive: false });
+
+  const endAim = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === aimTouchId) {
+        if (!aimMoved && state.mode === 'playing') {
+          shoot();
+        }
+        aimTouchId = null;
+        break;
+      }
+    }
+  };
+  canvas.addEventListener('touchend', endAim);
+  canvas.addEventListener('touchcancel', endAim);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state.mode === 'playing') {
@@ -674,7 +877,7 @@ function animate(now) {
   }
 
   // Menu idle orbit preview inspired by Untitled.blend CameraAction
-  if (state.mode === 'menu' || state.mode === 'gameover') {
+  if (state.mode === 'menu' || state.mode === 'gameover' || state.mode === 'victory') {
     const angle = elapsed * 0.18;
     camera.position.set(
       Math.cos(angle) * 26,
@@ -683,7 +886,7 @@ function animate(now) {
     );
     camera.lookAt(0, 3.6, 0);
   } else if (state.mode === 'playing') {
-    // Player movement (WASD / Arrows) + camera punch jolt
+    // Player movement (WASD / Arrows / Touch Joystick) + camera punch jolt
     if (state.punchShake > 0) {
       state.punchShake = Math.max(0, state.punchShake - dt * 4.5);
     }
@@ -691,14 +894,15 @@ function animate(now) {
     const shakeY = state.punchShake > 0 ? Math.cos(elapsed * 48) * 0.06 * state.punchShake : 0;
     camera.rotation.set(state.pitch + shakeY, state.yaw + shakeX, shakeX * 0.6, 'YXZ');
 
-    let moveX = 0;
-    let moveZ = 0;
+    let moveX = state.touchMoveX;
+    let moveZ = state.touchMoveZ;
     if (state.keys.has('KeyW') || state.keys.has('ArrowUp')) moveZ += 1;
     if (state.keys.has('KeyS') || state.keys.has('ArrowDown')) moveZ -= 1;
     if (state.keys.has('KeyD') || state.keys.has('ArrowRight')) moveX += 1;
     if (state.keys.has('KeyA') || state.keys.has('ArrowLeft')) moveX -= 1;
 
-    if (moveX !== 0 || moveZ !== 0) {
+    const moveMag = Math.min(1, Math.hypot(moveX, moveZ));
+    if (moveMag > 0.05) {
       moveForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
       moveRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
       tmpVecA
@@ -706,10 +910,10 @@ function animate(now) {
         .addScaledVector(moveForward, moveZ)
         .addScaledVector(moveRight, moveX)
         .normalize()
-        .multiplyScalar(13.5 * dt);
+        .multiplyScalar(13.5 * moveMag * dt);
       camera.position.add(tmpVecA);
 
-      // Keep inside snowy clearing
+      // Keep inside clearing
       const horizLen = Math.hypot(camera.position.x, camera.position.z);
       if (horizLen > 34) {
         const s = 34 / horizLen;
@@ -720,7 +924,7 @@ function animate(now) {
     } else {
       state.walkBobPhase += dt * 1.8;
     }
-    camera.position.y = -9.15 + Math.sin(state.walkBobPhase) * (moveX || moveZ ? 0.12 : 0.03);
+    camera.position.y = -9.15 + Math.sin(state.walkBobPhase) * (moveMag > 0.05 ? 0.12 : 0.03);
   }
 
   // Timers + hold-to-fire auto-shoot

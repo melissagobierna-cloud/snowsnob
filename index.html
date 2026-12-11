@@ -2,10 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>snob.exe</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
   <script type="importmap">
     {
       "imports": {
@@ -45,7 +45,7 @@
 
       <div class="hud-panel hud-top-center">
         <div class="boss-header">
-          <span id="wave-label" class="wave-badge">NIVEL 1</span>
+          <span id="wave-label" class="wave-badge">NIVEL 1 / 2</span>
           <span id="boss-name" class="boss-title">EL TROLL</span>
           <span id="troll-hp-text" class="boss-hp-num">120 / 120</span>
         </div>
@@ -63,6 +63,7 @@
       <div class="hud-panel hud-top-right">
         <div class="perf-row">
           <button id="mute-btn" class="mini-btn" title="Silenciar / Activar sonido">🔊</button>
+          <button id="pause-btn" class="mini-btn mobile-only" title="Pausar">❚❚</button>
         </div>
         <div class="controls-mini">
           Clic: Disparar · WASD: Mover · R: Recargar · Esc: Pausa
@@ -85,7 +86,7 @@
       <span class="hm-diag hm-4"></span>
     </div>
     <div id="crit-callout" class="crit-callout hidden">¡HEADSHOT!</div>
-    <div id="wave-banner" class="wave-banner hidden">NIVEL 2</div>
+    <div id="wave-banner" class="wave-banner hidden">NIVEL 2 / 2</div>
 
     <!-- Bottom Right: Weapon Ammo -->
     <div class="hud-panel hud-bottom-right">
@@ -96,19 +97,32 @@
       </div>
       <div id="reload-hint" class="reload-hint">[R] Recargar</div>
     </div>
+
+    <!-- Mobile Touch Controls (auto-shown on phones/tablets) -->
+    <div id="touch-controls" class="touch-controls">
+      <div id="touch-move-pad" class="touch-pad">
+        <div class="touch-pad-ring"></div>
+        <div id="touch-move-knob" class="touch-knob"></div>
+      </div>
+
+      <div class="touch-actions">
+        <button id="touch-reload-btn" class="touch-btn touch-reload-btn" type="button">R</button>
+        <button id="touch-fire-btn" class="touch-btn touch-fire-btn" type="button">DISPARAR</button>
+      </div>
+    </div>
   </div>
 
-  <!-- Start / Pause / Game Over Overlay -->
+  <!-- Start / Pause / Victory / Game Over Overlay -->
   <div id="overlay" class="overlay">
     <div class="card">
       <h1 id="overlay-title" class="title">snob.exe</h1>
       <p id="overlay-desc" class="subtitle">
-        Derrota al Troll para hacer explotar el mundo y pasar de nivel.
+        Derrota al Troll en 2 niveles para hacer explotar el mundo y ganar.
       </p>
 
       <div id="stats-summary" class="stats-summary hidden">
         <div class="sum-item"><span>Puntuación</span><strong id="sum-score">0</strong></div>
-        <div class="sum-item"><span>Nivel</span><strong id="sum-wave">1</strong></div>
+        <div class="sum-item"><span>Nivel</span><strong id="sum-wave">1 / 2</strong></div>
         <div class="sum-item"><span>Precisión</span><strong id="sum-acc">0%</strong></div>
         <div class="sum-item"><span>Headshots</span><strong id="sum-hs">0</strong></div>
       </div>
@@ -117,11 +131,16 @@
         <button id="play-btn" class="primary-btn">JUGAR AHORA</button>
       </div>
 
-      <div class="key-hints">
+      <div class="key-hints desktop-hints">
         <span><b>Ratón</b> Apuntar</span>
         <span><b>Clic / Espacio</b> Disparar</span>
         <span><b>WASD</b> Mover</span>
         <span><b>R</b> Recargar</span>
+      </div>
+      <div class="key-hints mobile-hints">
+        <span><b>Izquierda</b> Mover</span>
+        <span><b>Deslizar</b> Apuntar</span>
+        <span><b>Botón</b> Disparar</span>
       </div>
     </div>
   </div>
