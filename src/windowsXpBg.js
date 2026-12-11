@@ -108,14 +108,55 @@ const DESTROY_FLOOR_FRAGMENT = /* glsl */ `
 
     vec2 grid = vUv * 18.0;
     vec2 f = abs(fract(grid) - 0.5);
-    float fissure = smoothstep(0.42 - uDestroy * 0.14, 0.49, max(f.x, f.y));
+    float fissure = smoothstep(0.42 - uDestroy * 0.16, 0.49, max(f.x, f.y));
     float pulse = 0.75 + 0.25 * sin(uTime * 18.0 + hash21(floor(grid)) * 20.0);
 
-    vec3 scorched = mix(tex.rgb, vec3(0.08, 0.03, 0.02), clamp(uDestroy * 1.15, 0.0, 1.0));
-    vec3 lava = vec3(1.0, 0.42, 0.05) * pulse * (1.2 + uDestroy);
-    vec3 col = mix(scorched, lava, fissure * clamp(uDestroy * 1.2, 0.0, 1.0));
+    vec3 scorched = mix(tex.rgb, vec3(0.06, 0.015, 0.01), clamp(uDestroy * 1.2, 0.0, 1.0));
+    vec3 lava = vec3(1.0, 0.36, 0.03) * pulse * (1.25 + uDestroy * 1.4);
+    vec3 col = mix(scorched, lava, fissure * clamp(uDestroy * 1.3, 0.0, 1.0));
 
     gl_FragColor = vec4(col, tex.a);
+  }
+`;
+
+const HELL_FLAME_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uHell;
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  void main() {
+    if (uHell <= 0.005) discard;
+    float edgeFade = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+    float vRise = vUv.y;
+
+    float n1 = noise(vec2(vUv.x * 6.0, vUv.y * 5.0 - uTime * 4.5));
+    float n2 = noise(vec2(vUv.x * 13.0 + 3.1, vUv.y * 10.0 - uTime * 7.8));
+    float body = (n1 * 0.62 + n2 * 0.38) - vRise * 0.78 + 0.36;
+    float flame = clamp(body * 2.1, 0.0, 1.0) * edgeFade * smoothstep(1.0, 0.55, vRise);
+
+    if (flame <= 0.02) discard;
+
+    vec3 col = mix(vec3(0.85, 0.08, 0.01), vec3(1.0, 0.45, 0.04), smoothstep(0.15, 0.55, flame));
+    col = mix(col, vec3(1.0, 0.96, 0.68), smoothstep(0.62, 0.95, flame));
+
+    gl_FragColor = vec4(col * uHell, flame * uHell * 0.92);
   }
 `;
 
@@ -262,6 +303,7 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   const group = new THREE.Group();
   const timeUniform = { value: 0 };
   const destroyUniform = { value: 0 };
+  const hellUniform = { value: 0 };
 
   // 1. Real 360° Windows XP Bliss Sky Dome (with procedural shatter + fire shader)
   const skyGeo = new THREE.SphereGeometry(175, 32, 20);
@@ -413,12 +455,44 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
     });
   }
 
+  // 6. Towering 360° Hellfire Flame Curtains (for Level 2 Cinematic Inferno Finale)
+  const flameGeo = new THREE.PlaneGeometry(24, 30);
+  const flameMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: timeUniform,
+      uHell: hellUniform,
+    },
+    vertexShader: DESTROY_SKY_VERTEX,
+    fragmentShader: HELL_FLAME_FRAGMENT,
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const hellFlamesGroup = new THREE.Group();
+  hellFlamesGroup.visible = false;
+  const FLAME_COUNT = 16;
+  for (let i = 0; i < FLAME_COUNT; i++) {
+    const a = (i / FLAME_COUNT) * Math.PI * 2;
+    const rad = i % 2 === 0 ? 36 : 22;
+    const fm = new THREE.Mesh(flameGeo, flameMat);
+    fm.position.set(Math.cos(a) * rad, 1.5, Math.sin(a) * rad);
+    fm.lookAt(0, 1.5, 0);
+    fm.renderOrder = 23;
+    hellFlamesGroup.add(fm);
+  }
+  group.add(hellFlamesGroup);
+  disposables.push(flameGeo, flameMat);
+
   scene.add(group);
 
   let rainbowStrength = 0;
 
   function resetDestruction() {
     destroyUniform.value = 0;
+    hellUniform.value = 0;
+    hellFlamesGroup.visible = false;
     fog.color.copy(normalFogColor);
     fog.density = 0.0046;
     skyDome.rotation.y = Math.PI * 0.42;
@@ -442,11 +516,14 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   }
   resetDestruction();
 
-  function stepDestruction(progress, dt) {
+  function stepDestruction(progress, dt, hellStrength = 0) {
     const p = THREE.MathUtils.clamp(progress, 0, 1);
-    destroyUniform.value = p;
-    fog.color.copy(normalFogColor).lerp(fireFogColor, p);
-    fog.density = 0.0046 + p * 0.014;
+    const h = THREE.MathUtils.clamp(hellStrength, 0, 1);
+    destroyUniform.value = p + h * 0.45;
+    hellUniform.value = h;
+    hellFlamesGroup.visible = h > 0.01;
+    fog.color.copy(normalFogColor).lerp(fireFogColor, Math.min(1, p + h * 0.5));
+    fog.density = 0.0046 + p * 0.012 + h * 0.009;
     skyDome.rotation.y += dt * (0.2 + p * 1.4);
 
     // Blast all 26 XP Error windows outward

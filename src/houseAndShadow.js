@@ -83,7 +83,7 @@ function createXpGlitterMaterial(blissTex, timeUniform) {
  * 2) A tall lanky human-proportioned Slenderman XP with glittery Windows XP Bliss
  *    texture that flanks behind the player's back to punch them and reacts to shots.
  */
-export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) {
+export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex, steveTex }) {
   const root = new THREE.Group();
   const timeUniform = { value: 0 };
 
@@ -394,6 +394,51 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   disposables.push(slenderBodyHitGeo, slenderHeadHitGeo, slenderHitMat);
 
   root.add(slenderGroup);
+
+  // =========================================================================
+  // 4. MINECRAFT STEVE (appears walking around the world in Level 2!)
+  // =========================================================================
+  const steveGroup = new THREE.Group();
+  steveGroup.position.set(10.0, -10.2, 6.0);
+  steveGroup.visible = false;
+
+  const steveAspect = 293 / 360;
+  const steveHeight = 3.1;
+  const steveGeo = new THREE.PlaneGeometry(steveHeight * steveAspect, steveHeight);
+  const steveMat = new THREE.MeshBasicMaterial({
+    map: steveTex,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const steveMesh = new THREE.Mesh(steveGeo, steveMat);
+  steveMesh.position.y = steveHeight * 0.5;
+  steveMesh.renderOrder = 19;
+
+  const steveShadowGeo = new THREE.CircleGeometry(1.05, 14);
+  steveShadowGeo.rotateX(-Math.PI / 2);
+  const steveShadow = new THREE.Mesh(steveShadowGeo, shadowAuraMat);
+  steveShadow.position.y = 0.04;
+
+  const steveHitGeo = new THREE.BoxGeometry(2.2, 3.2, 1.4);
+  const steveHit = new THREE.Mesh(steveHitGeo, slenderHitMat);
+  steveHit.position.y = steveHeight * 0.5;
+  steveHit.userData = { isSteve: true };
+  steveHit.visible = false;
+
+  steveGroup.add(steveMesh, steveShadow, steveHit);
+  root.add(steveGroup);
+  disposables.push(steveGeo, steveMat, steveShadowGeo, steveHitGeo);
+
+  const steveState = {
+    walkAngle: 0.4,
+    hopPhase: 0,
+    jumpVel: 0,
+    jumpOffset: 0,
+    turnTimer: 2.8,
+    dirAngle: 1.2,
+  };
+
   scene.add(root);
 
   const slenderState = {
@@ -465,6 +510,17 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     slenderGroup.scale.set(SLENDER_SCALE_X, SLENDER_SCALE_Y, SLENDER_SCALE_X);
     slenderGroup.visible = false;
     setSlenderHitboxes(false);
+    steveGroup.position.set(10.0, -10.2, 6.0);
+    steveGroup.rotation.set(0, 0, 0);
+    steveMesh.rotation.set(0, 0, 0);
+    steveState.jumpVel = 0;
+    steveState.jumpOffset = 0;
+    steveState.dirAngle = 1.2;
+  }
+
+  function bounceSteve() {
+    steveState.jumpVel = 9.5;
+    steveState.dirAngle += (Math.random() < 0.5 ? -1 : 1) * 1.4;
   }
 
   function explodeStep(dt) {
@@ -478,6 +534,11 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     slenderGroup.position.y += 26 * dt;
     slenderGroup.rotation.y += 11 * dt;
     slenderGroup.rotation.x -= 6 * dt;
+    if (steveGroup.visible) {
+      steveGroup.position.y += 20 * dt;
+      steveGroup.position.x += 14 * dt;
+      steveGroup.rotation.z -= 7 * dt;
+    }
     for (const a of agents) {
       a.y += 28 * dt;
       a.x += (Math.random() - 0.5) * 48 * dt;
@@ -755,12 +816,52 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     }
   }
 
+  function updateSteve(dt, elapsed, wave, mode, cameraPos) {
+    const show = wave >= 2 && mode !== 'menu';
+    steveGroup.visible = show;
+    steveHit.visible = show && mode === 'playing';
+    if (!show || mode !== 'playing') return;
+
+    steveState.turnTimer -= dt;
+    if (steveState.turnTimer <= 0) {
+      steveState.dirAngle += (Math.random() - 0.5) * 1.9;
+      steveState.turnTimer = 2.0 + Math.random() * 2.5;
+    }
+
+    const r = Math.hypot(steveGroup.position.x, steveGroup.position.z);
+    if (r > 24) {
+      steveState.dirAngle = Math.atan2(-steveGroup.position.z, -steveGroup.position.x) + (Math.random() - 0.5) * 0.6;
+    }
+
+    const walkSpeed = 4.6;
+    steveGroup.position.x += Math.cos(steveState.dirAngle) * walkSpeed * dt;
+    steveGroup.position.z += Math.sin(steveState.dirAngle) * walkSpeed * dt;
+
+    // Jump physics + bouncy Minecraft walk stride
+    steveState.jumpVel -= 22 * dt;
+    steveState.jumpOffset += steveState.jumpVel * dt;
+    if (steveState.jumpOffset < 0) {
+      steveState.jumpOffset = 0;
+      steveState.jumpVel = 0;
+    }
+    steveState.hopPhase += dt * 10.5;
+    const strideHop = Math.abs(Math.sin(steveState.hopPhase)) * 0.24;
+    steveMesh.position.y = steveHeight * 0.5 + strideHop + steveState.jumpOffset;
+    steveMesh.rotation.z = Math.sin(steveState.hopPhase) * 0.09;
+
+    // Billboard slightly toward camera while walking
+    if (cameraPos) {
+      steveGroup.lookAt(cameraPos.x, -10.2, cameraPos.z);
+    }
+  }
+
   return {
     root,
-    hitTargets: [slenderHeadHit, slenderBodyHit, doorHitMesh],
+    hitTargets: [slenderHeadHit, slenderBodyHit, doorHitMesh, steveHit],
     reset,
     explodeStep,
     scatterCrowd,
+    bounceSteve,
     hitSlender,
     getSlenderStatus() {
       return {
@@ -770,9 +871,10 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
         pos: slenderGroup.position,
       };
     },
-    update(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched) {
+    update(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched, wave = 1) {
       updateCrowd(dt, elapsed);
       updateSlender(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched);
+      updateSteve(dt, elapsed, wave, mode, cameraPos);
     },
   };
 }

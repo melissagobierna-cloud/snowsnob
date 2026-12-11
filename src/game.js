@@ -13,6 +13,7 @@ const playBtn = document.getElementById('play-btn');
 const hud = document.getElementById('hud');
 const damageVignette = document.getElementById('damage-vignette');
 const screamerOverlay = document.getElementById('screamer-overlay');
+const cinemaBars = document.getElementById('cinema-bars');
 
 const playerHpBar = document.getElementById('player-hp-bar');
 const playerHpText = document.getElementById('player-hp-text');
@@ -66,7 +67,7 @@ const MAX_LEVELS = 2;
 const state = {
   quality: 'low',
   version: 'xp',
-  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'round_explode' | 'exploding' | 'screamer' | 'victory' | 'gameover'
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'round_explode' | 'finale_cinematic' | 'exploding' | 'screamer' | 'victory' | 'gameover'
   score: 0,
   combo: 1,
   comboTimer: 0,
@@ -95,6 +96,7 @@ const state = {
   rainbowShown: false,
   rainbowStrength: 0,
   roundExplodeTimer: 0,
+  finaleStartAngle: 0,
   deathTimer: 0,
   attackTimer: 1.3,
   trollKnockback: new THREE.Vector3(),
@@ -277,6 +279,7 @@ function startNewGame() {
   aimCameraAtTroll();
 
   state.mode = 'playing';
+  if (cinemaBars) cinemaBars.classList.add('hidden');
   overlay.classList.add('hidden');
   statsSummary.classList.add('hidden');
   hud.classList.remove('hidden');
@@ -297,6 +300,7 @@ function triggerDeathSequence() {
     document.exitPointerLock();
   }
   hud.classList.add('hidden');
+  if (cinemaBars) cinemaBars.classList.add('hidden');
   damageVignette.classList.remove('hidden');
   sound.playExplosion();
 }
@@ -315,6 +319,7 @@ function triggerGameOver() {
   state.touchMoveX = 0;
   state.touchMoveZ = 0;
   if (screamerOverlay) screamerOverlay.classList.add('hidden');
+  if (cinemaBars) cinemaBars.classList.add('hidden');
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
@@ -338,6 +343,7 @@ function triggerVictory() {
   if (world.resetExplosion) world.resetExplosion();
   if (world.houseAndShadow) world.houseAndShadow.reset();
   hud.classList.add('hidden');
+  if (cinemaBars) cinemaBars.classList.add('hidden');
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
@@ -436,6 +442,14 @@ function shoot() {
         sound.playHit(false);
         showHitmarker(false);
         hitSomething = true;
+      } else if (hit.object.userData.isSteve) {
+        world.houseAndShadow.bounceSteve();
+        state.shotsHit += 1;
+        state.score += 50 * state.combo;
+        sparkles.emitImpactBurst(hit.point, false, state.quality);
+        sound.playHit(false);
+        showHitmarker(false, '¡STEVE!');
+        hitSomething = true;
       } else if (state.waveTransitionTimer <= 0) {
         const isHead = Boolean(hit.object.userData.isHead);
         const dmg = isHead ? 36 : 18;
@@ -493,13 +507,28 @@ function onTrollDefeated() {
   sparkles.emitImpactBurst(center, true, state.quality);
   sparkles.emitImpactBurst(tmpVecA.copy(center).add(new THREE.Vector3(0, 3.2, 0)), true, state.quality);
   sound.playExplosion();
-  sound.playWaveClear();
 
   state.score += 500 * state.wave;
-  state.mode = 'round_explode';
   state.roundExplodeTimer = 0;
   state.firingHeld = false;
   state.punchShake = 2.0;
+
+  if (state.wave >= MAX_LEVELS) {
+    state.mode = 'finale_cinematic';
+    state.finaleStartAngle = Math.atan2(camera.position.z, camera.position.x);
+    sound.stopSong();
+    sound.playHellFinale();
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+    hud.classList.add('hidden');
+    damageVignette.classList.add('hidden');
+    if (cinemaBars) cinemaBars.classList.remove('hidden');
+    return;
+  }
+
+  sound.playWaveClear();
+  state.mode = 'round_explode';
   damageVignette.classList.remove('hidden');
   updateHUD();
 }
@@ -894,6 +923,55 @@ function animate(now) {
     return;
   }
 
+  if (state.mode === 'finale_cinematic') {
+    state.roundExplodeTimer += dt;
+    const totalDur = 5.2;
+    const progress = Math.min(1, state.roundExplodeTimer / 1.65);
+    const hellRaw = Math.max(0, Math.min(1, (state.roundExplodeTimer - 0.5) / 2.2));
+    const hellStrength = hellRaw * hellRaw * (3 - 2 * hellRaw);
+
+    // Sweeping panoramic orbit rising over the burning hellscape
+    const tOrbit = state.roundExplodeTimer / totalDur;
+    const orbitAngle = state.finaleStartAngle + tOrbit * Math.PI * 1.15;
+    const radius = 14 + tOrbit * 14;
+    const camY = -0.6 + Math.sin(Math.min(1, tOrbit * 1.15) * (Math.PI * 0.5)) * 5.2;
+    const shakeAmp = Math.max(0.02, (1 - tOrbit * 0.7) * 0.14);
+
+    camera.position.set(
+      Math.cos(orbitAngle) * radius + Math.sin(elapsed * 42) * shakeAmp,
+      camY + Math.cos(elapsed * 38) * shakeAmp,
+      Math.sin(orbitAngle) * radius + Math.cos(elapsed * 47) * shakeAmp
+    );
+    camera.lookAt(0, -1.6 + hellStrength * 1.4, 0);
+
+    world.explodeStep(dt, progress, hellStrength);
+    if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
+
+    // Hellfire explosions tearing across the Troll, meadow, house, and horizon
+    sparkles.emitFireExplosion(
+      tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 16)),
+      state.quality
+    );
+    sparkles.emitFireExplosion(
+      tmpVecA.set((Math.random() - 0.5) * 44, -6.5 + Math.random() * 14, (Math.random() - 0.5) * 44),
+      state.quality
+    );
+    if (hellStrength > 0.25) {
+      sparkles.emitFireExplosion(
+        tmpVecA.set(Math.cos(Math.random() * Math.PI * 2) * (18 + Math.random() * 18), -3 + Math.random() * 16, Math.sin(Math.random() * Math.PI * 2) * (18 + Math.random() * 18)),
+        state.quality
+      );
+    }
+    sparkles.update(dt);
+    renderer.render(scene, camera);
+
+    if (state.roundExplodeTimer >= totalDur) {
+      if (cinemaBars) cinemaBars.classList.add('hidden');
+      triggerVictory();
+    }
+    return;
+  }
+
   if (state.mode === 'round_explode') {
     state.roundExplodeTimer += dt;
     const explodeDuration = state.wave >= MAX_LEVELS ? 2.35 : 1.75;
@@ -1190,7 +1268,7 @@ function animate(now) {
     }
   }
 
-  // Update 3D House bugged Bacon Hair crowd + smaller roaming Slenderman XP
+  // Update 3D House bugged Bacon Hair crowd, smaller Slenderman XP, and Level 2 Minecraft Steve
   if (world.houseAndShadow) {
     world.houseAndShadow.update(dt, elapsed, state.mode, camera.position, state.yaw, (punchDir) => {
       if (state.mode !== 'playing' || state.invulnTimer > 0) return;
@@ -1211,7 +1289,7 @@ function animate(now) {
       if (state.playerHp <= 0) {
         triggerDeathSequence();
       }
-    });
+    }, state.wave);
     if (state.mode === 'playing' && slenderRow && slenderHpBar) {
       const ss = world.houseAndShadow.getSlenderStatus();
       slenderRow.classList.toggle('hidden', !ss.active);

@@ -123,7 +123,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
       );
     });
 
-  const [shotgunTex, trollTex, brilloTex, lightRayTex, handGunTex, blissTex, baconTex] =
+  const [shotgunTex, trollTex, brilloTex, lightRayTex, handGunTex, blissTex, baconTex, steveTex] =
     await Promise.all([
       loadTex('shotgun.png'),
       loadTex('trollface.png'),
@@ -132,6 +132,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
       loadTex('hand_gun.png'),
       loadTex('xp_bliss_360.jpg', true),
       loadTex('bacon_hair.png'),
+      loadTex('steve.png'),
     ]);
 
   // 1. Reconstruct Troll Rig from Empty.005..Empty.009 + Empty.013..Empty.016
@@ -412,9 +413,9 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
 
   scene.add(trollRoot);
 
-  // 3b. 3D House with bugged Roblox Bacon Hair crowd + Windows XP 3D Shadow Fighter
+  // 3b. 3D House with bugged Roblox Bacon Hair crowd + Slenderman XP + Level 2 Steve
   const chaosDisposables = [];
-  const houseAndShadow = buildHouseAndShadow(scene, chaosDisposables, { baconTex, blissTex });
+  const houseAndShadow = buildHouseAndShadow(scene, chaosDisposables, { baconTex, blissTex, steveTex });
 
   // 4. First-Person Hand + Gun attached to Camera
   const weaponGroup = new THREE.Group();
@@ -485,9 +486,9 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
         bgState.setRainbowVisibility(strength);
       }
     },
-    explodeStep(dt, progress = 1.0) {
+    explodeStep(dt, progress = 1.0, hellStrength = 0.0) {
       if (bgState && typeof bgState.stepDestruction === 'function') {
-        bgState.stepDestruction(progress, dt);
+        bgState.stepDestruction(progress, dt, hellStrength);
       } else if (bgState && bgState.group) {
         bgState.group.rotation.y += dt * 4.5;
       }

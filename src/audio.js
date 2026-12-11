@@ -246,6 +246,46 @@ export class SoundEngine {
     sub.stop(t + 1.45);
   }
 
+  playHellFinale() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Sustained deep demonic hellfire rumble for the 5.2s cinematic
+    if (this.noiseBuffer) {
+      for (let i = 0; i < 3; i++) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.playbackRate.value = 0.16 + i * 0.05;
+        src.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(520 - i * 110, t);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.01, t);
+        g.gain.linearRampToValueAtTime(0.45, t + 0.6);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 4.9);
+        src.connect(filter).connect(g).connect(this.ctx.destination);
+        src.start(t + i * 0.25);
+        src.stop(t + 5.0);
+      }
+    }
+
+    // Eerie apocalyptic brass/sub chord drop
+    [65.41, 97.99, 130.81].forEach((freq) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t + 0.3);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 4.4);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 4.6);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t + 0.3);
+      osc.stop(t + 4.7);
+    });
+  }
+
   playScreamer() {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;
