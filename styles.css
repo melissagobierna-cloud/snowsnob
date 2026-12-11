@@ -118,34 +118,19 @@ html, body {
   100% { transform: scale(1.78) translate(-18px, 14px) rotate(-6deg); }
 }
 
-/* Cinematic Letterbox Bars (Translucent White Frosted Glass) */
-.cinema-bars {
+/* Hell Detonation Impact Flash */
+.hell-flash {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 25;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 32, 56, 0.72) 55%, rgba(160, 0, 20, 0.85) 100%);
+  opacity: 0;
+  transition: opacity 0.48s ease-out;
 }
-
-.cinema-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 10vh;
-  background: rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-color: rgba(255, 255, 255, 0.65);
-  border-style: solid;
-  border-width: 0;
-  transition: transform 0.55s ease-out;
-}
-.cinema-top {
-  top: 0;
-  border-bottom-width: 1px;
-}
-.cinema-bottom {
-  bottom: 0;
-  border-top-width: 1px;
+.hell-flash.flash-on {
+  opacity: 1;
+  transition: none;
 }
 
 /* HUD (Minimalist All-White Liquid Transparent Glass) */

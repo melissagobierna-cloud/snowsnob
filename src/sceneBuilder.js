@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildWindowsXpBackground } from './windowsXpBg.js?v=9';
-import { buildHouseAndShadow } from './houseAndShadow.js?v=9';
+import { buildWindowsXpBackground } from './windowsXpBg.js?v=10';
+import { buildHouseAndShadow } from './houseAndShadow.js?v=10';
 
 function makeQuadFromBounds(bounds, segX = 1, segY = 1) {
   const w = bounds.maxX - bounds.minX;
@@ -494,9 +494,9 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
         mat.color.setHex(0xffffff).lerp(new THREE.Color(0xff1228), a * 0.9);
       }
     },
-    explodeStep(dt, progress = 1.0, hellStrength = 0.0, trollVelScale = 1.0) {
+    explodeStep(dt, progress = 1.0, hellStrength = 0.0, trollVelScale = 1.0, devilStrength = 0.0, camPos = null) {
       if (bgState && typeof bgState.stepDestruction === 'function') {
-        bgState.stepDestruction(progress, dt, hellStrength);
+        bgState.stepDestruction(progress, dt, hellStrength, devilStrength, camPos);
       } else if (bgState && bgState.group) {
         bgState.group.rotation.y += dt * 4.5;
       }

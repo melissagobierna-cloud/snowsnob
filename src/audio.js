@@ -250,40 +250,98 @@ export class SoundEngine {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;
 
-    // Sustained deep demonic hellfire rumble for the 5.2s cinematic
+    // Sustained deep abyssal rumble across the 9.5s cinematic
     if (this.noiseBuffer) {
       for (let i = 0; i < 3; i++) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
-        src.playbackRate.value = 0.16 + i * 0.05;
+        src.playbackRate.value = 0.14 + i * 0.04;
         src.loop = true;
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(520 - i * 110, t);
+        filter.frequency.setValueAtTime(180, t);
+        filter.frequency.linearRampToValueAtTime(560 - i * 110, t + 1.85);
+        filter.frequency.exponentialRampToValueAtTime(140, t + 9.2);
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.01, t);
-        g.gain.linearRampToValueAtTime(0.45, t + 0.6);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 4.9);
+        g.gain.linearRampToValueAtTime(0.52, t + 1.9);
+        g.gain.setValueAtTime(0.42, t + 6.5);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 9.4);
         src.connect(filter).connect(g).connect(this.ctx.destination);
-        src.start(t + i * 0.25);
-        src.stop(t + 5.0);
+        src.start(t + i * 0.18);
+        src.stop(t + 9.5);
       }
     }
 
-    // Eerie apocalyptic brass/sub chord drop
-    [65.41, 97.99, 130.81].forEach((freq) => {
+    // Eerie apocalyptic brass/sub chord swelling into detonation & descending into Hell
+    [55.0, 82.41, 110.0, 146.83].forEach((freq) => {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, t + 0.3);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 4.4);
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.linearRampToValueAtTime(freq * 1.18, t + 1.8);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.42, t + 9.1);
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.14, t + 0.9);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 4.6);
+      g.gain.linearRampToValueAtTime(0.14, t + 1.85);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 9.2);
       osc.connect(g).connect(this.ctx.destination);
-      osc.start(t + 0.3);
-      osc.stop(t + 4.7);
+      osc.start(t);
+      osc.stop(t + 9.3);
     });
+  }
+
+  playDevilLaugh() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Sinister booming "HA! HA! HA! HA! HAAA!" descending demon cackle
+    const syllables = [
+      { start: 0.0, dur: 0.24, f0: 145, f1: 112 },
+      { start: 0.28, dur: 0.24, f0: 136, f1: 102 },
+      { start: 0.56, dur: 0.25, f0: 126, f1: 92 },
+      { start: 0.85, dur: 0.26, f0: 118, f1: 82 },
+      { start: 1.16, dur: 0.85, f0: 112, f1: 58 },
+    ];
+
+    for (const s of syllables) {
+      const oscA = this.ctx.createOscillator();
+      const oscB = this.ctx.createOscillator();
+      const formant = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      oscA.type = 'sawtooth';
+      oscB.type = 'square';
+      oscA.frequency.setValueAtTime(s.f0, t + s.start);
+      oscA.frequency.exponentialRampToValueAtTime(s.f1, t + s.start + s.dur);
+      oscB.frequency.setValueAtTime(s.f0 * 0.5, t + s.start);
+      oscB.frequency.exponentialRampToValueAtTime(s.f1 * 0.5, t + s.start + s.dur);
+
+      // Vibrato wobble for gravelly demonic throat texture
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.frequency.value = 18;
+      lfoGain.gain.value = 12;
+      lfo.connect(lfoGain).connect(oscA.frequency);
+
+      formant.type = 'bandpass';
+      formant.Q.value = 2.4;
+      formant.frequency.setValueAtTime(640, t + s.start);
+      formant.frequency.exponentialRampToValueAtTime(340, t + s.start + s.dur);
+
+      gain.gain.setValueAtTime(0.001, t + s.start);
+      gain.gain.linearRampToValueAtTime(0.36, t + s.start + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + s.start + s.dur);
+
+      oscA.connect(formant);
+      oscB.connect(formant);
+      formant.connect(gain).connect(this.ctx.destination);
+
+      lfo.start(t + s.start);
+      lfo.stop(t + s.start + s.dur + 0.02);
+      oscA.start(t + s.start);
+      oscB.start(t + s.start);
+      oscA.stop(t + s.start + s.dur + 0.02);
+      oscB.stop(t + s.start + s.dur + 0.02);
+    }
   }
 
   playScreamer() {
