@@ -207,16 +207,29 @@ export class SoundEngine {
     const t = this.ctx.currentTime;
 
     if (this.noiseBuffer) {
+      // Initial shockwave crack
+      const crack = this.ctx.createBufferSource();
+      crack.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1400, t);
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.85, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      crack.connect(hp).connect(cg).connect(this.ctx.destination);
+      crack.start(t);
+
+      // Deep roaring inferno rumble
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
-      src.playbackRate.value = 0.45;
+      src.playbackRate.value = 0.28;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(950, t);
-      filter.frequency.exponentialRampToValueAtTime(120, t + 0.85);
+      filter.frequency.setValueAtTime(920, t);
+      filter.frequency.exponentialRampToValueAtTime(110, t + 1.55);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.85, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      g.gain.setValueAtTime(0.95, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
       src.connect(filter).connect(g).connect(this.ctx.destination);
       src.start(t);
     }
@@ -224,13 +237,13 @@ export class SoundEngine {
     const sub = this.ctx.createOscillator();
     const sg = this.ctx.createGain();
     sub.type = 'sawtooth';
-    sub.frequency.setValueAtTime(110, t);
-    sub.frequency.exponentialRampToValueAtTime(24, t + 0.75);
-    sg.gain.setValueAtTime(0.55, t);
-    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+    sub.frequency.setValueAtTime(98, t);
+    sub.frequency.exponentialRampToValueAtTime(20, t + 1.35);
+    sg.gain.setValueAtTime(0.68, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
     sub.connect(sg).connect(this.ctx.destination);
     sub.start(t);
-    sub.stop(t + 0.82);
+    sub.stop(t + 1.45);
   }
 
   playScreamer() {

@@ -158,6 +158,24 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   houseGroup.add(doorHitMesh);
   disposables.push(doorHitGeo, doorHitMat);
 
+  // Record every visible house piece so the world explosion shatters the house apart!
+  const housePieces = [];
+  for (const child of houseGroup.children) {
+    if (child === doorHitMesh) continue;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 14 + Math.random() * 22;
+    housePieces.push({
+      mesh: child,
+      basePos: child.position.clone(),
+      baseRot: child.rotation.clone(),
+      vx: Math.cos(angle) * speed,
+      vy: 10 + Math.random() * 20,
+      vz: Math.sin(angle) * speed,
+      rx: (Math.random() - 0.5) * 9,
+      rz: (Math.random() - 0.5) * 9,
+    });
+  }
+
   root.add(houseGroup);
 
   // =========================================================================
@@ -345,35 +363,6 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   const leftArm = makeSlenderArm(-1);
   const rightArm = makeSlenderArm(1);
 
-  // 6 Writhing Slenderman Back Tendrils (segmented, waving behind shoulders)
-  const tendrilBaseGeo = new THREE.CylinderGeometry(0.07, 0.038, 1.65, 7);
-  tendrilBaseGeo.translate(0, 0.825, 0);
-  const tendrilTipGeo = new THREE.CylinderGeometry(0.038, 0.008, 1.55, 6);
-  tendrilTipGeo.translate(0, 0.775, 0);
-  disposables.push(tendrilBaseGeo, tendrilTipGeo);
-
-  const tendrils = [];
-  const tendrilSpecs = [
-    { x: -0.34, y: 4.55, side: -1, baseAngZ: 0.75, phase: 0.0 },
-    { x: -0.44, y: 4.15, side: -1, baseAngZ: 1.15, phase: 1.3 },
-    { x: -0.26, y: 3.75, side: -1, baseAngZ: 1.52, phase: 2.7 },
-    { x: 0.34, y: 4.55, side: 1, baseAngZ: -0.75, phase: 0.7 },
-    { x: 0.44, y: 4.15, side: 1, baseAngZ: -1.15, phase: 2.1 },
-    { x: 0.26, y: 3.75, side: 1, baseAngZ: -1.52, phase: 3.4 },
-  ];
-  tendrilSpecs.forEach((spec) => {
-    const basePivot = new THREE.Group();
-    basePivot.position.set(spec.x, spec.y, -0.26);
-    const seg1 = new THREE.Mesh(tendrilBaseGeo, xpGlitterMat);
-    const tipPivot = new THREE.Group();
-    tipPivot.position.y = 1.6;
-    const seg2 = new THREE.Mesh(tendrilTipGeo, xpGlitterMat);
-    tipPivot.add(seg2);
-    basePivot.add(seg1, tipPivot);
-    slenderBody.add(basePivot);
-    tendrils.push({ basePivot, tipPivot, ...spec });
-  });
-
   // Super-long spindly legs
   const legGeo = new THREE.CylinderGeometry(0.145, 0.095, 2.75, 8);
   disposables.push(legGeo);
@@ -434,18 +423,20 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     slenderHeadHit.visible = enabled;
   }
 
-  function spawnSlenderAroundPlayer(cameraPos, playerYaw) {
-    const angle = playerYaw + (Math.random() - 0.5) * Math.PI * 1.8;
-    const sx = THREE.MathUtils.clamp(cameraPos.x + Math.sin(angle) * 15.0, -32, 32);
-    const sz = THREE.MathUtils.clamp(cameraPos.z + Math.cos(angle) * 15.0, -32, 32);
+  function spawnSlenderAhead(cameraPos, playerYaw) {
+    const offset = (Math.random() - 0.5) * 1.5; // Random arc ahead of the player
+    const distAhead = 12 + Math.random() * 8;
+    const angle = playerYaw + offset;
+    const sx = THREE.MathUtils.clamp(cameraPos.x - Math.sin(angle) * distAhead, -31, 31);
+    const sz = THREE.MathUtils.clamp(cameraPos.z - Math.cos(angle) * distAhead, -31, 31);
     slenderGroup.position.set(sx, -10.2, sz);
     slenderGroup.scale.set(SLENDER_SCALE_X, SLENDER_SCALE_Y, SLENDER_SCALE_X);
     slenderState.hp = slenderState.maxHp;
     slenderState.active = true;
     slenderState.stunTimer = 0;
     slenderState.punchTimer = 0;
-    slenderState.approachAngle = (Math.random() - 0.5) * Math.PI * 2;
-    slenderState.angleTimer = 4.5 + Math.random() * 4.0;
+    slenderState.approachAngle = (Math.random() - 0.5) * 1.4;
+    slenderState.angleTimer = 3.5 + Math.random() * 3.0;
     slenderState.knockback.set(0, 0, 0);
     slenderGroup.visible = true;
     setSlenderHitboxes(true);
@@ -455,6 +446,10 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     houseGroup.position.copy(housePos);
     houseGroup.rotation.set(0, houseRotY, 0);
     houseGroup.scale.setScalar(houseScale);
+    for (const p of housePieces) {
+      p.mesh.position.copy(p.basePos);
+      p.mesh.rotation.copy(p.baseRot);
+    }
     slenderState.hp = slenderState.maxHp;
     slenderState.spawnTimer = 2.2;
     slenderState.respawnTimer = 0;
@@ -473,17 +468,20 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   }
 
   function explodeStep(dt) {
-    houseGroup.position.y += 14 * dt;
-    houseGroup.position.x -= 18 * dt;
-    houseGroup.rotation.x += 5.5 * dt;
-    houseGroup.rotation.z += 4.2 * dt;
-    slenderGroup.position.y += 22 * dt;
-    slenderGroup.rotation.y += 9 * dt;
-    slenderGroup.rotation.x -= 5 * dt;
+    for (const p of housePieces) {
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += p.rx * dt;
+      p.mesh.rotation.z += p.rz * dt;
+    }
+    slenderGroup.position.y += 26 * dt;
+    slenderGroup.rotation.y += 11 * dt;
+    slenderGroup.rotation.x -= 6 * dt;
     for (const a of agents) {
-      a.y += 24 * dt;
-      a.x += (Math.random() - 0.5) * 40 * dt;
-      a.z += (Math.random() - 0.5) * 40 * dt;
+      a.y += 28 * dt;
+      a.x += (Math.random() - 0.5) * 48 * dt;
+      a.z += (Math.random() - 0.5) * 48 * dt;
     }
   }
 
@@ -597,14 +595,6 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   function updateSlender(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched) {
     timeUniform.value = elapsed;
 
-    // Writhing Slenderman back tendrils
-    for (const td of tendrils) {
-      td.basePivot.rotation.z = td.baseAngZ + Math.sin(elapsed * 2.8 + td.phase) * 0.24;
-      td.basePivot.rotation.x = -0.38 + Math.cos(elapsed * 2.2 + td.phase) * 0.22;
-      td.tipPivot.rotation.z = td.side * 0.35 + Math.sin(elapsed * 3.9 + td.phase) * 0.35;
-      td.tipPivot.rotation.x = 0.45 + Math.cos(elapsed * 3.1 + td.phase) * 0.28;
-    }
-
     if (mode !== 'playing') {
       slenderGroup.visible = mode === 'menu' ? true : slenderState.active;
       if (mode === 'menu') {
@@ -617,18 +607,18 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
       return;
     }
 
-    // Handle initial spawn / post-defeat respawn from varied angles
+    // Handle initial spawn / post-defeat respawn randomly AHEAD of player
     if (!slenderState.active) {
       if (slenderState.respawnTimer > 0) {
         slenderState.respawnTimer -= dt;
         if (slenderState.respawnTimer <= 0) {
-          spawnSlenderAroundPlayer(cameraPos, playerYaw);
+          spawnSlenderAhead(cameraPos, playerYaw);
         }
         return;
       }
       slenderState.spawnTimer -= dt;
       if (slenderState.spawnTimer <= 0) {
-        spawnSlenderAroundPlayer(cameraPos, playerYaw);
+        spawnSlenderAhead(cameraPos, playerYaw);
       }
       return;
     }
@@ -647,10 +637,19 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     slenderGroup.position.addScaledVector(slenderState.knockback, dt);
     slenderGroup.position.y = -10.2;
 
+    const fwdX = -Math.sin(playerYaw);
+    const fwdZ = -Math.cos(playerYaw);
     const relX = slenderGroup.position.x - cameraPos.x;
     const relZ = slenderGroup.position.z - cameraPos.z;
     const dist = Math.hypot(relX, relZ);
     const invDist = dist > 0.001 ? 1 / dist : 1;
+    const frontDot = (relX * invDist) * fwdX + (relZ * invDist) * fwdZ;
+
+    // If he fell behind while player moved around, pop up ahead in a new random spot!
+    if (frontDot < -0.35 && dist > 11.5 && slenderState.punchTimer <= 0) {
+      spawnSlenderAhead(cameraPos, playerYaw);
+      return;
+    }
 
     // Always face the player
     if (dist > 0.001) {
@@ -661,7 +660,6 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
       slenderState.punchCooldown -= dt;
     }
 
-    // Punch from any angle when close (longer cooldown & lighter damage)
     if (
       slenderState.stunTimer <= 0 &&
       slenderState.punchTimer <= 0 &&
@@ -673,20 +671,20 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
       slenderState.punchHitApplied = false;
     }
 
-    // Roaming movement: shifts approach angle periodically so he comes from front, sides, or back
+    // Approach from random front/diagonal angles instead of lurking behind
     slenderState.angleTimer -= dt;
     if (slenderState.angleTimer <= 0) {
-      slenderState.approachAngle = (Math.random() - 0.5) * Math.PI * 2;
-      slenderState.angleTimer = 4.5 + Math.random() * 4.0;
+      slenderState.approachAngle = (Math.random() - 0.5) * 1.65;
+      slenderState.angleTimer = 3.5 + Math.random() * 3.0;
     }
 
     if (slenderState.stunTimer <= 0 && slenderState.punchTimer <= 0) {
       const targetAngle = playerYaw + slenderState.approachAngle;
       const offsetRadius = dist > 6.5 ? 3.2 : 1.7;
       tmpTarget.set(
-        cameraPos.x + Math.sin(targetAngle) * offsetRadius,
+        cameraPos.x - Math.sin(targetAngle) * offsetRadius,
         -10.2,
-        cameraPos.z + Math.cos(targetAngle) * offsetRadius
+        cameraPos.z - Math.cos(targetAngle) * offsetRadius
       );
 
       tmpMove.subVectors(tmpTarget, slenderGroup.position);

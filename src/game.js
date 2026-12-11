@@ -698,20 +698,53 @@ function setupInput() {
   }
 
   if (touchFireBtn) {
+    let fireTouchId = null;
+    let fireLastX = 0;
+    let fireLastY = 0;
+
     touchFireBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
       document.body.classList.add('touch-active');
       touchFireBtn.classList.add('active');
+      if (fireTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        fireTouchId = t.identifier;
+        fireLastX = t.clientX;
+        fireLastY = t.clientY;
+      }
       if (state.mode === 'playing') {
         state.firingHeld = true;
         shoot();
       }
     }, { passive: false });
 
+    touchFireBtn.addEventListener('touchmove', (e) => {
+      if (state.mode !== 'playing') return;
+      e.preventDefault();
+      const fireAimSens = 0.0044;
+      for (const t of e.changedTouches) {
+        if (t.identifier === fireTouchId) {
+          const dx = t.clientX - fireLastX;
+          const dy = t.clientY - fireLastY;
+          fireLastX = t.clientX;
+          fireLastY = t.clientY;
+          state.yaw -= dx * fireAimSens;
+          state.pitch = THREE.MathUtils.clamp(state.pitch - dy * fireAimSens, -1.1, 1.15);
+          break;
+        }
+      }
+    }, { passive: false });
+
     const endFire = (e) => {
       e.preventDefault();
-      touchFireBtn.classList.remove('active');
-      state.firingHeld = false;
+      for (const t of e.changedTouches) {
+        if (t.identifier === fireTouchId) {
+          fireTouchId = null;
+          touchFireBtn.classList.remove('active');
+          state.firingHeld = false;
+          break;
+        }
+      }
     };
     touchFireBtn.addEventListener('touchend', endFire, { passive: false });
     touchFireBtn.addEventListener('touchcancel', endFire, { passive: false });
@@ -805,6 +838,49 @@ function resumeGame() {
   tryPointerLock();
 }
 
+function applyMobileAimAssist(dt) {
+  if (!world || !document.body.classList.contains('touch-active') || !state.firingHeld) return;
+
+  // Forward ray from current yaw/pitch
+  const cp = Math.cos(state.pitch);
+  tmpVecB.set(-Math.sin(state.yaw) * cp, Math.sin(state.pitch), -Math.cos(state.yaw) * cp).normalize();
+
+  let bestDot = 0.965; // ~15 deg soft magnetism cone
+  let hasTarget = false;
+
+  // Check incoming video projectiles first, then Troll head/torso
+  for (const p of projectiles) {
+    tmpVecA.subVectors(p.mesh.position, camera.position).normalize();
+    const d = tmpVecA.dot(tmpVecB);
+    if (d > bestDot) {
+      bestDot = d;
+      tmpVecC.copy(tmpVecA);
+      hasTarget = true;
+    }
+  }
+
+  if (!hasTarget && state.waveTransitionTimer <= 0) {
+    tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3(0, 2.2, 0)).sub(camera.position).normalize();
+    const d = tmpVecA.dot(tmpVecB);
+    if (d > bestDot) {
+      bestDot = d;
+      tmpVecC.copy(tmpVecA);
+      hasTarget = true;
+    }
+  }
+
+  if (hasTarget) {
+    const targetYaw = Math.atan2(-tmpVecC.x, -tmpVecC.z);
+    const targetPitch = Math.asin(THREE.MathUtils.clamp(tmpVecC.y, -0.95, 0.95));
+    let dyaw = targetYaw - state.yaw;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    const blend = Math.min(1, dt * 3.4);
+    state.yaw += dyaw * blend;
+    state.pitch = THREE.MathUtils.lerp(state.pitch, targetPitch, blend);
+  }
+}
+
 let lastTime = performance.now();
 
 function animate(now) {
@@ -820,22 +896,31 @@ function animate(now) {
 
   if (state.mode === 'round_explode') {
     state.roundExplodeTimer += dt;
+    const explodeDuration = state.wave >= MAX_LEVELS ? 2.35 : 1.75;
+    const progress = Math.min(1, state.roundExplodeTimer / explodeDuration);
+    const shakeAmp = (1 - progress * 0.45) * 0.16;
+
     camera.rotation.set(
-      state.pitch + Math.cos(elapsed * 58) * 0.11,
-      state.yaw + Math.sin(elapsed * 64) * 0.14,
-      Math.sin(elapsed * 44) * 0.1,
+      state.pitch + Math.cos(elapsed * 58) * shakeAmp,
+      state.yaw + Math.sin(elapsed * 64) * shakeAmp * 1.25,
+      Math.sin(elapsed * 44) * shakeAmp,
       'YXZ'
     );
-    world.explodeStep(dt);
+    world.explodeStep(dt, progress);
     if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
-    sparkles.emitImpactBurst(
-      tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12)),
-      true,
+
+    // Roaring fire bursts across the Troll, house, and sky horizon
+    sparkles.emitFireExplosion(
+      tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14)),
+      state.quality
+    );
+    sparkles.emitFireExplosion(
+      tmpVecA.set((Math.random() - 0.5) * 28, -5 + Math.random() * 14, (Math.random() - 0.5) * 28),
       state.quality
     );
     sparkles.update(dt);
     renderer.render(scene, camera);
-    if (state.roundExplodeTimer >= 1.0) {
+    if (state.roundExplodeTimer >= explodeDuration) {
       finishRoundExplosion();
     }
     return;
@@ -843,22 +928,22 @@ function animate(now) {
 
   if (state.mode === 'exploding') {
     state.deathTimer += dt;
+    const p = Math.min(1, state.deathTimer / 0.8);
     camera.rotation.set(
-      state.pitch + Math.cos(elapsed * 65) * 0.14,
-      state.yaw + Math.sin(elapsed * 72) * 0.18,
-      Math.sin(elapsed * 50) * 0.14,
+      state.pitch + Math.cos(elapsed * 65) * 0.16,
+      state.yaw + Math.sin(elapsed * 72) * 0.2,
+      Math.sin(elapsed * 50) * 0.16,
       'YXZ'
     );
-    world.explodeStep(dt);
+    world.explodeStep(dt, p);
     if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
-    sparkles.emitImpactBurst(
+    sparkles.emitFireExplosion(
       tmpVecA.copy(camera.position).add(new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14)),
-      true,
       state.quality
     );
     sparkles.update(dt);
     renderer.render(scene, camera);
-    if (state.deathTimer >= 0.65) {
+    if (state.deathTimer >= 0.8) {
       state.mode = 'screamer';
       state.deathTimer = 0;
       damageVignette.classList.add('hidden');
@@ -886,6 +971,7 @@ function animate(now) {
     );
     camera.lookAt(0, 3.6, 0);
   } else if (state.mode === 'playing') {
+    applyMobileAimAssist(dt);
     // Player movement (WASD / Arrows / Touch Joystick) + camera punch jolt
     if (state.punchShake > 0) {
       state.punchShake = Math.max(0, state.punchShake - dt * 4.5);

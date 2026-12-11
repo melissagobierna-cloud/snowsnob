@@ -348,6 +348,39 @@ export class PinkSparkleSystem {
     }
   }
 
+  emitFireExplosion(point, quality = 'low') {
+    const count = quality === 'low' ? 22 : 34;
+    for (let i = 0; i < count; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 6.0 + Math.random() * 18.0;
+
+      const vx = Math.sin(phi) * Math.cos(theta) * speed;
+      const vy = Math.abs(Math.cos(phi)) * speed + 4.5;
+      const vz = Math.sin(phi) * Math.sin(theta) * speed;
+
+      const cell = i % 3 === 0 ? 1 : 0;
+      const size = 1.15 + Math.random() * 1.45;
+      const life = 0.45 + Math.random() * 0.55;
+
+      // Blazing fire palette: white-hot -> gold -> bright orange -> fiery red
+      const heat = Math.random();
+      const r = 1.0;
+      const g = 0.18 + heat * 0.72;
+      const b = heat > 0.78 ? 0.55 : 0.04;
+
+      this._spawn(
+        point.x + (Math.random() - 0.5) * 3.0,
+        point.y + (Math.random() - 0.5) * 2.0,
+        point.z + (Math.random() - 0.5) * 3.0,
+        vx, vy, vz,
+        size, life, cell, r, g, b,
+        1.6,
+        3.2
+      );
+    }
+  }
+
   emitAmbientSnowAndPink(playerPos, treeCenter, dt, quality = 'low') {
     this.ambientTimer += dt;
     const interval = quality === 'low' ? 0.09 : 0.055;

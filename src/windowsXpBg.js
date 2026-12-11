@@ -1,5 +1,124 @@
 import * as THREE from 'three';
 
+const DESTROY_SKY_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const DESTROY_SKY_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uDestroy;
+  uniform float uTime;
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  // Distance to jagged Voronoi shatter crack edges
+  float crackPattern(vec2 uv) {
+    vec2 g = floor(uv);
+    vec2 f = fract(uv);
+    float d1 = 8.0;
+    float d2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 o = vec2(float(x), float(y));
+        vec2 p = o + 0.15 + 0.7 * vec2(hash21(g + o), hash21(g + o + 19.3)) - f;
+        float d = dot(p, p);
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+        } else if (d < d2) {
+          d2 = d;
+        }
+      }
+    }
+    return sqrt(d2) - sqrt(d1);
+  }
+
+  void main() {
+    if (uDestroy <= 0.001) {
+      gl_FragColor = texture2D(uMap, vUv);
+      return;
+    }
+
+    // UV shatter offset per Voronoi cell as world breaks apart
+    vec2 cellUv = vUv * vec2(14.0, 8.0);
+    float edgeDist = crackPattern(cellUv);
+    float crackMask = 1.0 - smoothstep(0.0, 0.08 + uDestroy * 0.22, edgeDist);
+
+    vec2 shardId = floor(cellUv);
+    vec2 jitter = (vec2(hash21(shardId), hash21(shardId + 31.7)) - 0.5) * uDestroy * 0.18;
+    vec3 base = texture2D(uMap, fract(vUv + jitter)).rgb;
+
+    // Char & darken the Bliss sky/hills into apocalyptic ash
+    vec3 charred = mix(base, base * vec3(0.32, 0.12, 0.08), clamp(uDestroy * 1.1, 0.0, 1.0));
+
+    // Roaring turbulent fire sweeping across sky & horizon
+    float n1 = noise(vUv * vec2(18.0, 12.0) - vec2(0.0, uTime * 3.8));
+    float n2 = noise(vUv * vec2(34.0, 22.0) - vec2(uTime * 1.4, uTime * 6.5));
+    float flame = clamp((n1 * 0.65 + n2 * 0.35) + uDestroy * 0.85 - vUv.y * 0.45, 0.0, 1.0);
+
+    vec3 fireCol = mix(vec3(0.85, 0.12, 0.02), vec3(1.0, 0.52, 0.05), smoothstep(0.2, 0.6, flame));
+    fireCol = mix(fireCol, vec3(1.0, 0.96, 0.72), smoothstep(0.68, 0.98, flame));
+
+    // White-hot molten glow inside shatter cracks + engulfing fire
+    vec3 col = mix(charred, fireCol, smoothstep(0.25, 0.85, flame) * uDestroy);
+    col += vec3(1.0, 0.65, 0.18) * crackMask * (0.9 + 1.4 * uDestroy);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const DESTROY_FLOOR_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uDestroy;
+  uniform float uTime;
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  void main() {
+    vec4 tex = texture2D(uMap, vUv);
+    if (uDestroy <= 0.001) {
+      gl_FragColor = tex;
+      return;
+    }
+
+    vec2 grid = vUv * 18.0;
+    vec2 f = abs(fract(grid) - 0.5);
+    float fissure = smoothstep(0.42 - uDestroy * 0.14, 0.49, max(f.x, f.y));
+    float pulse = 0.75 + 0.25 * sin(uTime * 18.0 + hash21(floor(grid)) * 20.0);
+
+    vec3 scorched = mix(tex.rgb, vec3(0.08, 0.03, 0.02), clamp(uDestroy * 1.15, 0.0, 1.0));
+    vec3 lava = vec3(1.0, 0.42, 0.05) * pulse * (1.2 + uDestroy);
+    vec3 col = mix(scorched, lava, fissure * clamp(uDestroy * 1.2, 0.0, 1.0));
+
+    gl_FragColor = vec4(col, tex.a);
+  }
+`;
+
 function createBlissMeadowFloorTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -13,7 +132,6 @@ function createBlissMeadowFloorTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle Bliss grass speckles
   for (let i = 0; i < 900; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
@@ -35,7 +153,6 @@ function createRainbowTexture() {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
 
-  // Vertical gradient mapped across radial UV of RingGeometry (inner=0 -> outer=1)
   const grad = ctx.createLinearGradient(0, 64, 0, 0);
   grad.addColorStop(0.0, 'rgba(139, 92, 246, 0.0)');
   grad.addColorStop(0.14, 'rgba(139, 92, 246, 0.75)');
@@ -110,7 +227,7 @@ function createXpErrorDialogTexture() {
   ctx.font = 'bold 20px Tahoma, sans-serif';
   ctx.fillText('Windows XP ha encontrado un Troll.', 108, 108);
   ctx.font = '17px Tahoma, sans-serif';
-  ctx.fillText('snowsnob.exe dejó de responder.', 108, 136);
+  ctx.fillText('snob.exe dejó de responder.', 108, 136);
 
   const buttons = [
     { label: 'OK', x: 76, w: 100 },
@@ -138,16 +255,24 @@ function createXpErrorDialogTexture() {
 }
 
 /**
- * Builds the real 360° Windows XP Bliss skybox, meadow floor,
- * cascading XP ERROR dialog arc, and a sky Rainbow that emerges mid-game.
+ * Builds the 360° Windows XP Bliss skybox, meadow floor, cascading ERROR trail,
+ * sky Rainbow, and full shatter + burning apocalypse debris for world explosions.
  */
 export function buildWindowsXpBackground(scene, disposables, blissTex) {
   const group = new THREE.Group();
+  const timeUniform = { value: 0 };
+  const destroyUniform = { value: 0 };
 
-  // 1. Real 360° Windows XP Bliss Sky Dome
+  // 1. Real 360° Windows XP Bliss Sky Dome (with procedural shatter + fire shader)
   const skyGeo = new THREE.SphereGeometry(175, 32, 20);
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: blissTex,
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: blissTex },
+      uDestroy: destroyUniform,
+      uTime: timeUniform,
+    },
+    vertexShader: DESTROY_SKY_VERTEX,
+    fragmentShader: DESTROY_SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
@@ -157,24 +282,32 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   group.add(skyDome);
   disposables.push(skyGeo, skyMat);
 
-  scene.fog = new THREE.FogExp2(0x8ec8f5, 0.0046);
+  const normalFogColor = new THREE.Color(0x8ec8f5);
+  const fireFogColor = new THREE.Color(0xb82908);
+  const fog = new THREE.FogExp2(0x8ec8f5, 0.0046);
+  scene.fog = fog;
 
-  // 2. Lush sunlit green Bliss meadow floor
+  // 2. Lush sunlit green Bliss meadow floor (cracks & lava fissures on explosion)
   const floorTex = createBlissMeadowFloorTexture();
   const floorGeo = new THREE.PlaneGeometry(165, 165);
   floorGeo.rotateX(-Math.PI / 2);
-  const floorMat = new THREE.MeshBasicMaterial({
-    map: floorTex,
+  const floorMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: floorTex },
+      uDestroy: destroyUniform,
+      uTime: timeUniform,
+    },
+    vertexShader: DESTROY_SKY_VERTEX,
+    fragmentShader: DESTROY_FLOOR_FRAGMENT,
     transparent: true,
     depthWrite: false,
-    opacity: 0.92,
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.set(0, -10.2, -5);
   group.add(floorMesh);
   disposables.push(floorTex, floorGeo, floorMat);
 
-  // 3. Sky Rainbow Arch (radial UVs remapped cleanly across RingGeometry)
+  // 3. Sky Rainbow Arch
   const rainbowGeo = new THREE.RingGeometry(62, 76, 48, 1, 0, Math.PI);
   const posAttr = rainbowGeo.attributes.position;
   const uvAttr = rainbowGeo.attributes.uv;
@@ -205,7 +338,7 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   group.add(rainbowMesh);
   disposables.push(rainbowGeo, rainbowTex, rainbowMat);
 
-  // 4. Cascading XP ERROR dialog trail arcing across the background sky (1 draw call)
+  // 4. Cascading XP ERROR dialog trail (flies apart as shrapnel on explosion)
   const errTex = createXpErrorDialogTexture();
   const errGeo = new THREE.PlaneGeometry(8.6, 4.35);
   const errMat = new THREE.MeshBasicMaterial({
@@ -217,6 +350,7 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   const errTrail = new THREE.InstancedMesh(errGeo, errMat, trailCount);
   errTrail.renderOrder = 12;
 
+  const errInstances = [];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < trailCount; i++) {
     const t = i / (trailCount - 1);
@@ -230,22 +364,137 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
     dummy.lookAt(0, 2, -10);
     dummy.updateMatrix();
     errTrail.setMatrixAt(i, dummy.matrix);
+
+    errInstances.push({
+      basePos: dummy.position.clone(),
+      baseRot: dummy.rotation.clone(),
+      pos: dummy.position.clone(),
+      rot: dummy.rotation.clone(),
+      vx: Math.sin(angle) * (20 + Math.random() * 25),
+      vy: 8 + Math.random() * 24,
+      vz: Math.cos(angle) * (20 + Math.random() * 25),
+      rx: (Math.random() - 0.5) * 8,
+      ry: (Math.random() - 0.5) * 8,
+    });
   }
   errTrail.instanceMatrix.needsUpdate = true;
   group.add(errTrail);
   disposables.push(errTex, errGeo, errMat, errTrail);
 
+  // 5. 48 Shattered Burning World Chunks (visible only during explosion!)
+  const DEBRIS_COUNT = 48;
+  const debrisGeo = new THREE.BoxGeometry(2.8, 2.2, 1.4);
+  const debrisMat = new THREE.MeshBasicMaterial({
+    map: blissTex,
+    color: 0xff6a1a,
+    fog: false,
+  });
+  const debrisMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, DEBRIS_COUNT);
+  debrisMesh.visible = false;
+  debrisMesh.frustumCulled = false;
+  debrisMesh.renderOrder = 22;
+  group.add(debrisMesh);
+  disposables.push(debrisGeo, debrisMat, debrisMesh);
+
+  const debris = [];
+  for (let i = 0; i < DEBRIS_COUNT; i++) {
+    const a = (i / DEBRIS_COUNT) * Math.PI * 2 + Math.random() * 0.4;
+    const r = 4 + Math.random() * 26;
+    debris.push({
+      startPos: new THREE.Vector3(Math.cos(a) * r, -9.5 + Math.random() * 5, Math.sin(a) * r),
+      pos: new THREE.Vector3(),
+      vx: Math.cos(a) * (12 + Math.random() * 28),
+      vy: 12 + Math.random() * 32,
+      vz: Math.sin(a) * (12 + Math.random() * 28),
+      rx: Math.random() * 6,
+      ry: Math.random() * 6,
+      rz: Math.random() * 6,
+      scale: 0.7 + Math.random() * 1.7,
+    });
+  }
+
   scene.add(group);
 
   let rainbowStrength = 0;
+
+  function resetDestruction() {
+    destroyUniform.value = 0;
+    fog.color.copy(normalFogColor);
+    fog.density = 0.0046;
+    skyDome.rotation.y = Math.PI * 0.42;
+    debrisMesh.visible = false;
+
+    for (let i = 0; i < trailCount; i++) {
+      const inst = errInstances[i];
+      inst.pos.copy(inst.basePos);
+      inst.rot.copy(inst.baseRot);
+      dummy.position.copy(inst.basePos);
+      dummy.rotation.copy(inst.baseRot);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      errTrail.setMatrixAt(i, dummy.matrix);
+    }
+    errTrail.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < DEBRIS_COUNT; i++) {
+      debris[i].pos.copy(debris[i].startPos);
+    }
+  }
+  resetDestruction();
+
+  function stepDestruction(progress, dt) {
+    const p = THREE.MathUtils.clamp(progress, 0, 1);
+    destroyUniform.value = p;
+    fog.color.copy(normalFogColor).lerp(fireFogColor, p);
+    fog.density = 0.0046 + p * 0.014;
+    skyDome.rotation.y += dt * (0.2 + p * 1.4);
+
+    // Blast all 26 XP Error windows outward
+    for (let i = 0; i < trailCount; i++) {
+      const inst = errInstances[i];
+      inst.pos.x += inst.vx * dt;
+      inst.pos.y += inst.vy * dt;
+      inst.pos.z += inst.vz * dt;
+      inst.vy -= 12 * dt;
+      inst.rot.x += inst.rx * dt;
+      inst.rot.y += inst.ry * dt;
+      dummy.position.copy(inst.pos);
+      dummy.rotation.copy(inst.rot);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      errTrail.setMatrixAt(i, dummy.matrix);
+    }
+    errTrail.instanceMatrix.needsUpdate = true;
+
+    // Erupt burning Bliss world chunks across the sky
+    debrisMesh.visible = true;
+    for (let i = 0; i < DEBRIS_COUNT; i++) {
+      const d = debris[i];
+      d.pos.x += d.vx * dt;
+      d.pos.y += d.vy * dt;
+      d.pos.z += d.vz * dt;
+      d.vy -= 16 * dt;
+      dummy.position.copy(d.pos);
+      dummy.rotation.set(d.rx + p * 7, d.ry + p * 9, d.rz + p * 5);
+      dummy.scale.setScalar(d.scale);
+      dummy.updateMatrix();
+      debrisMesh.setMatrixAt(i, dummy.matrix);
+    }
+    debrisMesh.instanceMatrix.needsUpdate = true;
+  }
 
   return {
     group,
     setRainbowVisibility(strength) {
       rainbowStrength = THREE.MathUtils.clamp(strength, 0, 1);
     },
+    stepDestruction,
+    resetDestruction,
     update(elapsed) {
-      skyDome.rotation.y = Math.PI * 0.42 + Math.sin(elapsed * 0.03) * 0.02;
+      timeUniform.value = elapsed;
+      if (destroyUniform.value <= 0.001) {
+        skyDome.rotation.y = Math.PI * 0.42 + Math.sin(elapsed * 0.03) * 0.02;
+      }
       if (rainbowStrength > 0.005) {
         rainbowMesh.visible = true;
         rainbowMat.opacity = rainbowStrength * (0.72 + Math.sin(elapsed * 1.6) * 0.06);
