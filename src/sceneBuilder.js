@@ -1,16 +1,71 @@
 import * as THREE from 'three';
 import { buildWindowsXpBackground } from './windowsXpBg.js';
 
-function makeQuadFromBounds(bounds) {
+function makeQuadFromBounds(bounds, segX = 1, segY = 1) {
   const w = bounds.maxX - bounds.minX;
   const h = bounds.maxY - bounds.minY;
   const cx = (bounds.minX + bounds.maxX) * 0.5;
   const cy = (bounds.minY + bounds.maxY) * 0.5;
-  const geom = new THREE.PlaneGeometry(w, h);
+  const geom = new THREE.PlaneGeometry(w, h, segX, segY);
   if (Math.abs(cx) > 1e-4 || Math.abs(cy) > 1e-4) {
     geom.translate(cx, cy, 0);
   }
   return geom;
+}
+
+const TROLL_HEAD_VERTEX = /* glsl */ `
+  uniform float uMouth;
+  uniform float uTime;
+  uniform float uHeadHeight;
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    vec3 pos = position;
+
+    // Jaw weight: 0.0 above upper teeth (uv.y >= 0.41), 1.0 on lower teeth & chin (uv.y <= 0.21)
+    float jawWeight = smoothstep(0.41, 0.21, uv.y);
+    float closedOffset = 0.145 * uHeadHeight;
+    float openOffset = -0.24 * uHeadHeight;
+    float jawY = mix(closedOffset, openOffset, uMouth);
+    float vibrato = sin(uTime * 34.0) * 0.032 * uHeadHeight * uMouth;
+
+    pos.y += (jawY + vibrato) * jawWeight;
+    pos.x += sin(uTime * 19.0) * 0.025 * uHeadHeight * uMouth * jawWeight;
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const TROLL_HEAD_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+
+  void main() {
+    vec4 tex = texture2D(uMap, vUv);
+    if (tex.a < 0.35) discard;
+    gl_FragColor = vec4(tex.rgb * uColor, 1.0);
+  }
+`;
+
+function createTrollHeadMaterial(trollTex, headHeight) {
+  const color = new THREE.Color(0xffffff);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: trollTex },
+      uColor: { value: color },
+      uMouth: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uHeadHeight: { value: headHeight },
+    },
+    vertexShader: TROLL_HEAD_VERTEX,
+    fragmentShader: TROLL_HEAD_FRAGMENT,
+    side: THREE.DoubleSide,
+  });
+  // Alias .color so hit-flash tint code works uniformly across all Troll materials
+  mat.color = color;
+  return mat;
 }
 
 function applyTransform(obj, t) {
@@ -84,6 +139,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
   const trollBodyParts = [];
   const trollHeadParts = [];
   const trollMaterials = [];
+  let trollHeadMat = null;
   const lightRays = [];
   let heroCloudData = null;
   let brilloMesh = null;
@@ -104,14 +160,25 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
 
     if (TROLL_BODY_NAMES.has(obj.name) || TROLL_HEAD_NAMES.has(obj.name)) {
       const isHead = TROLL_HEAD_NAMES.has(obj.name);
-      const geom = makeQuadFromBounds(obj.bounds);
-      const mat = new THREE.MeshBasicMaterial({
-        map: isHead ? trollTex : shotgunTex,
-        side: THREE.DoubleSide,
-        alphaTest: 0.35,
-        transparent: false,
-        fog: false,
-      });
+      const geom = isHead ? makeQuadFromBounds(obj.bounds, 1, 16) : makeQuadFromBounds(obj.bounds);
+      let mat;
+      if (isHead) {
+        if (!trollHeadMat) {
+          const headH = obj.bounds.maxY - obj.bounds.minY;
+          trollHeadMat = createTrollHeadMaterial(trollTex, headH);
+          trollMaterials.push(trollHeadMat);
+        }
+        mat = trollHeadMat;
+      } else {
+        mat = new THREE.MeshBasicMaterial({
+          map: shotgunTex,
+          side: THREE.DoubleSide,
+          alphaTest: 0.35,
+          transparent: false,
+          fog: false,
+        });
+        trollMaterials.push(mat);
+      }
       const mesh = new THREE.Mesh(geom, mat);
       applyTransform(mesh, obj.transform);
       // Offset relative to TROLL_PIVOT so Troll moves cleanly as one entity
@@ -119,11 +186,12 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
       mesh.userData = {
         isTroll: true,
         isHead,
+        partName: obj.name,
+        isArm: obj.name === 'Empty.008' || obj.name === 'Empty.009',
         basePos: mesh.position.clone(),
         baseQuat: mesh.quaternion.clone(),
       };
       trollAnchor.add(mesh);
-      trollMaterials.push(mat);
       if (isHead) trollHeadParts.push(mesh);
       else trollBodyParts.push(mesh);
       continue;
@@ -385,6 +453,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
     trollBodyParts,
     trollHeadParts,
     trollMaterials,
+    trollHeadMat,
     hitTargets: [headHitMesh, bodyHitMesh, ...trollHeadParts, ...trollBodyParts],
     brilloMesh,
     brilloImage: brilloTex.image,

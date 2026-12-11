@@ -100,6 +100,9 @@ const state = {
   trollKnockback: new THREE.Vector3(),
   trollOffset: new THREE.Vector3(),
   trollPhase: 0,
+  trollSpin: 0,
+  trollDancePhase: 0,
+  trollMouth: 0,
   walkBobPhase: 0,
   yaw: 0,
   pitch: 0,
@@ -122,6 +125,8 @@ const tmpVecB = new THREE.Vector3();
 const tmpVecC = new THREE.Vector3();
 const moveForward = new THREE.Vector3();
 const moveRight = new THREE.Vector3();
+const tmpDanceEuler = new THREE.Euler();
+const tmpDanceQuat = new THREE.Quaternion();
 const startCamPos = new THREE.Vector3(12.07375, -9.15, -24.82454);
 
 function applyQuality(q) {
@@ -237,6 +242,7 @@ function tryPointerLock() {
 
 function startNewGame() {
   sound.unlock();
+  sound.startSong(true);
   videoPool.unlock();
   clearProjectiles();
   state.score = 0;
@@ -252,6 +258,9 @@ function startNewGame() {
   state.shotsHit = 0;
   state.headshots = 0;
   state.trollPhase = 0;
+  state.trollSpin = 0;
+  state.trollDancePhase = 0;
+  state.trollMouth = 0;
   state.trollOffset.set(0, 0, 0);
   state.trollKnockback.set(0, 0, 0);
   state.attackTimer = 2.0;
@@ -271,6 +280,7 @@ function startNewGame() {
 
 function triggerGameOver() {
   state.mode = 'gameover';
+  sound.stopSong();
   clearProjectiles();
   if (document.pointerLockElement === canvas && document.exitPointerLock) {
     document.exitPointerLock();
@@ -532,6 +542,7 @@ function setupInput() {
 
 function pauseGame() {
   state.mode = 'paused';
+  sound.pauseSong();
   videoPool.pauseAll();
   overlay.classList.remove('hidden');
   statsSummary.classList.add('hidden');
@@ -541,6 +552,8 @@ function pauseGame() {
 
 function resumeGame() {
   state.mode = 'playing';
+  sound.unlock();
+  sound.resumeSong();
   videoPool.unlock();
   videoPool.resumeActive();
   overlay.classList.add('hidden');
@@ -695,10 +708,41 @@ function animate(now) {
   state.trollKnockback.multiplyScalar(Math.max(0, 1 - dt * 8));
   world.trollRoot.position.copy(world.trollPivot).add(state.trollOffset).add(state.trollKnockback);
 
-  // Subtle Troll limb & head wobble
-  world.trollAnchor.rotation.z = Math.sin(elapsed * 2.2) * 0.06;
+  // Troll spinning dance & audio-synced mouth animation (Trolololo!)
+  const vocalLevel = sound.songPlaying ? sound.getVocalMouthLevel() : 0;
+  const targetMouth = sound.songPlaying
+    ? THREE.MathUtils.clamp(vocalLevel * 1.15 + Math.max(0, Math.sin(elapsed * 16.0)) * 0.22 * vocalLevel, 0, 1)
+    : (state.mode === 'menu' ? Math.max(0, Math.sin(elapsed * 4.2)) * 0.25 : 0);
+  const mouthLerp = targetMouth > state.trollMouth ? dt * 22 : dt * 14;
+  state.trollMouth = THREE.MathUtils.lerp(state.trollMouth, targetMouth, Math.min(1, mouthLerp));
+
+  if (world.trollHeadMat) {
+    world.trollHeadMat.uniforms.uMouth.value = state.trollMouth;
+    world.trollHeadMat.uniforms.uTime.value = elapsed;
+  }
+
+  const danceEnergy = sound.songPlaying ? 0.55 + state.trollMouth * 0.95 : 0.4;
+  state.trollSpin += dt * (2.35 + danceEnergy * 1.85);
+  state.trollDancePhase += dt * (6.4 + danceEnergy * 2.0);
+
+  world.trollAnchor.rotation.set(
+    Math.sin(state.trollDancePhase) * 0.1 * danceEnergy,
+    state.trollSpin,
+    Math.sin(state.trollDancePhase * 0.5) * 0.17 * danceEnergy
+  );
+  world.trollAnchor.position.y = Math.abs(Math.sin(state.trollDancePhase * 0.5)) * (0.35 + danceEnergy * 0.55);
+
+  for (const part of world.trollBodyParts) {
+    if (part.userData.isArm) {
+      const side = part.userData.partName === 'Empty.008' ? 1 : -1;
+      const swing = Math.sin(state.trollDancePhase * 1.1 + side * 0.6) * (0.38 + danceEnergy * 0.35);
+      tmpDanceEuler.set(swing * 0.45, 0, side * swing);
+      tmpDanceQuat.setFromEuler(tmpDanceEuler);
+      part.quaternion.copy(part.userData.baseQuat).multiply(tmpDanceQuat);
+    }
+  }
   for (const part of world.trollHeadParts) {
-    part.position.y = part.userData.basePos.y + Math.sin(elapsed * 4.5) * 0.1;
+    part.position.y = part.userData.basePos.y + Math.sin(state.trollDancePhase) * 0.16;
   }
 
   // Hit flash tint on Troll

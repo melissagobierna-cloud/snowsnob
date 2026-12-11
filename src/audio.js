@@ -3,6 +3,17 @@ export class SoundEngine {
     this.ctx = null;
     this.muted = false;
     this.noiseBuffer = null;
+
+    // Troll dancing song (Web Audio Buffer + AnalyserNode for lip-sync)
+    this.songBuffer = null;
+    this.songLoading = false;
+    this.songSource = null;
+    this.songPlaying = false;
+    this.songOffset = 0;
+    this.songStartedAt = 0;
+    this.musicGain = null;
+    this.analyser = null;
+    this.freqData = null;
   }
 
   unlock() {
@@ -11,6 +22,16 @@ export class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this._buildNoiseBuffer();
+
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.52;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.muted ? 0 : 0.34;
+      this.analyser.connect(this.musicGain);
+      this.musicGain.connect(this.ctx.destination);
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -30,6 +51,97 @@ export class SoundEngine {
 
   setMuted(muted) {
     this.muted = muted;
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.34, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  async _ensureSongLoaded() {
+    if (this.songBuffer || this.songLoading || !this.ctx) return;
+    this.songLoading = true;
+    try {
+      const res = await fetch('./assets/audio/trololo.mp3');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const arr = await res.arrayBuffer();
+      this.songBuffer = await this.ctx.decodeAudioData(arr);
+    } catch (err) {
+      console.warn('Could not load trololo.mp3:', err);
+    } finally {
+      this.songLoading = false;
+    }
+  }
+
+  async startSong(resetPosition = true) {
+    this.unlock();
+    if (!this.ctx) return;
+    await this._ensureSongLoaded();
+    if (!this.songBuffer || !this.ctx) return;
+
+    this._stopSongSource();
+    if (resetPosition) {
+      this.songOffset = 0;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.songBuffer;
+    src.loop = true;
+    src.connect(this.analyser);
+
+    const startOffset = this.songOffset % this.songBuffer.duration;
+    src.start(0, startOffset);
+    this.songSource = src;
+    this.songStartedAt = this.ctx.currentTime - startOffset;
+    this.songPlaying = true;
+  }
+
+  _stopSongSource() {
+    if (this.songSource) {
+      try {
+        this.songSource.stop();
+        this.songSource.disconnect();
+      } catch (_) {}
+      this.songSource = null;
+    }
+    this.songPlaying = false;
+  }
+
+  pauseSong() {
+    if (!this.songPlaying || !this.ctx || !this.songBuffer) return;
+    this.songOffset = (this.ctx.currentTime - this.songStartedAt) % this.songBuffer.duration;
+    this._stopSongSource();
+  }
+
+  resumeSong() {
+    if (this.songPlaying) return;
+    this.startSong(false);
+  }
+
+  stopSong() {
+    this.songOffset = 0;
+    this._stopSongSource();
+  }
+
+  /**
+   * Returns 0..1 vocal mouth openness driven by the live Trolololo song spectrum.
+   */
+  getVocalMouthLevel() {
+    if (!this.songPlaying || !this.analyser || !this.freqData) return 0;
+    this.analyser.getByteFrequencyData(this.freqData);
+
+    // Vocal fundamental + formants (~170Hz - 2700Hz => bins 1..16 at 44.1kHz / 256 FFT)
+    let sum = 0;
+    let peak = 0;
+    const startBin = 1;
+    const endBin = Math.min(18, this.freqData.length);
+    for (let i = startBin; i < endBin; i++) {
+      const v = this.freqData[i];
+      sum += v;
+      if (v > peak) peak = v;
+    }
+    const avg = sum / (endBin - startBin) / 255;
+    const normPeak = peak / 255;
+    const combined = avg * 0.68 + normPeak * 0.32;
+    return Math.max(0, Math.min(1, (combined - 0.14) * 2.1));
   }
 
   playShot() {
