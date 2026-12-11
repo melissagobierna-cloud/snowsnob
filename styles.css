@@ -36,6 +36,46 @@ html, body {
   z-index: 8;
 }
 
+/* Bacon Hair FNaF-4 Screamer Overlay */
+.screamer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000000;
+  animation: screamerStrobe 0.08s steps(2, end) infinite;
+}
+
+.screamer-img {
+  width: min(82vw, 680px);
+  height: auto;
+  object-fit: contain;
+  filter: contrast(1.4) brightness(1.1);
+  animation: fnafLunge 0.14s ease-out forwards, fnafShake 0.05s infinite;
+}
+
+@keyframes screamerStrobe {
+  0% { background: #000000; }
+  50% { background: #1c0404; }
+  100% { background: #000000; }
+}
+
+@keyframes fnafLunge {
+  0% { transform: scale(0.28) translateY(35vh); opacity: 0.5; }
+  100% { transform: scale(1.75) translateY(8vh); opacity: 1; }
+}
+
+@keyframes fnafShake {
+  0% { transform: scale(1.78) translate(-18px, 14px) rotate(-6deg); }
+  25% { transform: scale(1.86) translate(20px, -16px) rotate(7deg); }
+  50% { transform: scale(1.72) translate(-14px, -18px) rotate(-5deg); }
+  75% { transform: scale(1.9) translate(16px, 18px) rotate(6deg); }
+  100% { transform: scale(1.78) translate(-18px, 14px) rotate(-6deg); }
+}
+
 /* HUD */
 .hud {
   position: fixed;

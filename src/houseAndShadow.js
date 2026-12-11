@@ -248,58 +248,93 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   const slenderBody = new THREE.Group();
   slenderGroup.add(slenderBody);
 
-  // Elongated lean torso + narrow hips (total height ~5.85 units!)
-  const torsoGeo = new THREE.CylinderGeometry(0.46, 0.32, 2.05, 10);
+  // Tailored Slenderman Suit Torso: broad sharp shoulders, tapered waist, flared coattails, tie & tendrils
+  const torsoGeo = new THREE.CylinderGeometry(0.46, 0.27, 2.1, 10);
   const torso = new THREE.Mesh(torsoGeo, xpGlitterMat);
-  torso.position.y = 3.75;
-  torso.scale.set(1.12, 1.0, 0.56);
+  torso.position.y = 3.78;
+  torso.scale.set(1.22, 1.0, 0.56);
   slenderBody.add(torso);
   disposables.push(torsoGeo);
 
-  const hipGeo = new THREE.BoxGeometry(0.68, 0.36, 0.38);
-  const hips = new THREE.Mesh(hipGeo, xpGlitterMat);
-  hips.position.y = 2.65;
-  slenderBody.add(hips);
-  disposables.push(hipGeo);
+  // Broad suit shoulders
+  const shoulderBarGeo = new THREE.BoxGeometry(1.52, 0.28, 0.52);
+  const shoulderBar = new THREE.Mesh(shoulderBarGeo, xpGlitterMat);
+  shoulderBar.position.y = 4.72;
+  slenderBody.add(shoulderBar);
+  disposables.push(shoulderBarGeo);
 
-  // Long thin neck + eerie featureless Slenderman head
-  const neckGeo = new THREE.CylinderGeometry(0.13, 0.16, 0.48, 8);
+  // Flared suit coattails at hips
+  const coattailGeo = new THREE.BoxGeometry(0.86, 0.92, 0.42);
+  const coattail = new THREE.Mesh(coattailGeo, xpGlitterMat);
+  coattail.position.set(0, 2.38, -0.05);
+  coattail.rotation.x = 0.08;
+  slenderBody.add(coattail);
+  disposables.push(coattailGeo);
+
+  // White shirt V-collar & dark Slenderman tie down front chest
+  const shirtMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, fog: false });
+  const tieMat = new THREE.MeshBasicMaterial({ color: 0x080a10, fog: false });
+  const shirtGeo = new THREE.BoxGeometry(0.28, 0.72, 0.06);
+  const tieGeo = new THREE.BoxGeometry(0.13, 1.38, 0.08);
+  const shirtChest = new THREE.Mesh(shirtGeo, shirtMat);
+  shirtChest.position.set(0, 4.44, 0.25);
+  const tie = new THREE.Mesh(tieGeo, tieMat);
+  tie.position.set(0, 4.02, 0.27);
+  slenderBody.add(shirtChest, tie);
+  disposables.push(shirtMat, tieMat, shirtGeo, tieGeo);
+
+  // Long thin neck + eerie tilted blank oval head
+  const neckGeo = new THREE.CylinderGeometry(0.12, 0.15, 0.52, 8);
   const neck = new THREE.Mesh(neckGeo, xpGlitterMat);
-  neck.position.y = 4.98;
+  neck.position.y = 5.04;
   slenderBody.add(neck);
   disposables.push(neckGeo);
 
   const headGeo = new THREE.SphereGeometry(0.42, 14, 12);
   const head = new THREE.Mesh(headGeo, xpGlitterMat);
-  head.position.y = 5.56;
-  head.scale.set(0.84, 1.28, 0.9);
+  head.position.y = 5.66;
+  head.scale.set(0.82, 1.32, 0.88);
+  head.rotation.z = 0.09; // Classic eerie Slenderman head tilt
   slenderBody.add(head);
   disposables.push(headGeo);
 
-  // Super-long lanky human arms with forearm + fist
-  const upperArmGeo = new THREE.CylinderGeometry(0.11, 0.095, 1.48, 8);
-  const foreArmGeo = new THREE.CylinderGeometry(0.095, 0.075, 1.48, 8);
-  const fistGeo = new THREE.SphereGeometry(0.22, 10, 8);
-  disposables.push(upperArmGeo, foreArmGeo, fistGeo);
+  // Extra-long lanky suit arms + splayed 4-fingered claw hands
+  const upperArmGeo = new THREE.CylinderGeometry(0.115, 0.09, 1.65, 8);
+  const foreArmGeo = new THREE.CylinderGeometry(0.09, 0.068, 1.68, 8);
+  const palmGeo = new THREE.BoxGeometry(0.2, 0.24, 0.12);
+  const fingerGeo = new THREE.CylinderGeometry(0.024, 0.012, 0.42, 6);
+  disposables.push(upperArmGeo, foreArmGeo, palmGeo, fingerGeo);
 
   const makeSlenderArm = (side) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.64, 4.66, 0);
+    shoulder.position.set(side * 0.72, 4.72, 0);
 
     const upper = new THREE.Mesh(upperArmGeo, xpGlitterMat);
-    upper.position.y = -0.72;
+    upper.position.y = -0.8;
 
     const elbow = new THREE.Group();
-    elbow.position.y = -1.42;
+    elbow.position.y = -1.58;
     elbow.rotation.x = -0.22;
 
     const fore = new THREE.Mesh(foreArmGeo, xpGlitterMat);
-    fore.position.y = -0.72;
+    fore.position.y = -0.82;
 
-    const fist = new THREE.Mesh(fistGeo, xpGlitterMat);
-    fist.position.set(0, -1.5, 0.05);
+    const hand = new THREE.Group();
+    hand.position.set(0, -1.68, 0.03);
+    const palm = new THREE.Mesh(palmGeo, xpGlitterMat);
+    hand.add(palm);
 
-    elbow.add(fore, fist);
+    // 4 elongated splayed Slenderman claw fingers
+    for (let f = 0; f < 4; f++) {
+      const finger = new THREE.Mesh(fingerGeo, xpGlitterMat);
+      const spread = (f - 1.5) * 0.16;
+      finger.position.set(spread * 0.35, -0.28, 0.02);
+      finger.rotation.z = -spread;
+      finger.rotation.x = 0.25;
+      hand.add(finger);
+    }
+
+    elbow.add(fore, hand);
     shoulder.add(upper, elbow);
     slenderBody.add(shoulder);
     return { shoulder, elbow };
@@ -307,14 +342,43 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   const leftArm = makeSlenderArm(-1);
   const rightArm = makeSlenderArm(1);
 
+  // 6 Writhing Slenderman Back Tendrils (segmented, waving behind shoulders)
+  const tendrilBaseGeo = new THREE.CylinderGeometry(0.07, 0.038, 1.65, 7);
+  tendrilBaseGeo.translate(0, 0.825, 0);
+  const tendrilTipGeo = new THREE.CylinderGeometry(0.038, 0.008, 1.55, 6);
+  tendrilTipGeo.translate(0, 0.775, 0);
+  disposables.push(tendrilBaseGeo, tendrilTipGeo);
+
+  const tendrils = [];
+  const tendrilSpecs = [
+    { x: -0.34, y: 4.55, side: -1, baseAngZ: 0.75, phase: 0.0 },
+    { x: -0.44, y: 4.15, side: -1, baseAngZ: 1.15, phase: 1.3 },
+    { x: -0.26, y: 3.75, side: -1, baseAngZ: 1.52, phase: 2.7 },
+    { x: 0.34, y: 4.55, side: 1, baseAngZ: -0.75, phase: 0.7 },
+    { x: 0.44, y: 4.15, side: 1, baseAngZ: -1.15, phase: 2.1 },
+    { x: 0.26, y: 3.75, side: 1, baseAngZ: -1.52, phase: 3.4 },
+  ];
+  tendrilSpecs.forEach((spec) => {
+    const basePivot = new THREE.Group();
+    basePivot.position.set(spec.x, spec.y, -0.26);
+    const seg1 = new THREE.Mesh(tendrilBaseGeo, xpGlitterMat);
+    const tipPivot = new THREE.Group();
+    tipPivot.position.y = 1.6;
+    const seg2 = new THREE.Mesh(tendrilTipGeo, xpGlitterMat);
+    tipPivot.add(seg2);
+    basePivot.add(seg1, tipPivot);
+    slenderBody.add(basePivot);
+    tendrils.push({ basePivot, tipPivot, ...spec });
+  });
+
   // Super-long spindly legs
-  const legGeo = new THREE.CylinderGeometry(0.15, 0.1, 2.7, 8);
+  const legGeo = new THREE.CylinderGeometry(0.145, 0.095, 2.75, 8);
   disposables.push(legGeo);
   const makeSlenderLeg = (side) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.24, 2.6, 0);
+    hip.position.set(side * 0.23, 2.6, 0);
     const legMesh = new THREE.Mesh(legGeo, xpGlitterMat);
-    legMesh.position.y = -1.32;
+    legMesh.position.y = -1.35;
     hip.add(legMesh);
     slenderBody.add(hip);
     return hip;
@@ -381,6 +445,9 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   }
 
   function reset() {
+    houseGroup.position.copy(housePos);
+    houseGroup.rotation.set(0, houseRotY, 0);
+    houseGroup.scale.setScalar(houseScale);
     slenderState.hp = slenderState.maxHp;
     slenderState.spawnTimer = 2.0;
     slenderState.respawnTimer = 0;
@@ -392,8 +459,25 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     slenderState.hitFlash = 0;
     slenderState.knockback.set(0, 0, 0);
     slenderGroup.position.set(14.0, -10.2, 8.0);
+    slenderGroup.rotation.set(0, 0, 0);
+    slenderGroup.scale.set(1, 1, 1);
     slenderGroup.visible = false;
     setSlenderHitboxes(false);
+  }
+
+  function explodeStep(dt) {
+    houseGroup.position.y += 14 * dt;
+    houseGroup.position.x -= 18 * dt;
+    houseGroup.rotation.x += 5.5 * dt;
+    houseGroup.rotation.z += 4.2 * dt;
+    slenderGroup.position.y += 22 * dt;
+    slenderGroup.rotation.y += 9 * dt;
+    slenderGroup.rotation.x -= 5 * dt;
+    for (const a of agents) {
+      a.y += 24 * dt;
+      a.x += (Math.random() - 0.5) * 40 * dt;
+      a.z += (Math.random() - 0.5) * 40 * dt;
+    }
   }
 
   function scatterCrowd() {
@@ -505,6 +589,14 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
 
   function updateSlender(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched) {
     timeUniform.value = elapsed;
+
+    // Writhing Slenderman back tendrils
+    for (const td of tendrils) {
+      td.basePivot.rotation.z = td.baseAngZ + Math.sin(elapsed * 2.8 + td.phase) * 0.24;
+      td.basePivot.rotation.x = -0.38 + Math.cos(elapsed * 2.2 + td.phase) * 0.22;
+      td.tipPivot.rotation.z = td.side * 0.35 + Math.sin(elapsed * 3.9 + td.phase) * 0.35;
+      td.tipPivot.rotation.x = 0.45 + Math.cos(elapsed * 3.1 + td.phase) * 0.28;
+    }
 
     if (mode !== 'playing') {
       slenderGroup.visible = mode === 'menu' ? true : slenderState.active;
@@ -674,6 +766,7 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     root,
     hitTargets: [slenderHeadHit, slenderBodyHit, doorHitMesh],
     reset,
+    explodeStep,
     scatterCrowd,
     hitSlender,
     getSlenderStatus() {

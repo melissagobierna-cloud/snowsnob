@@ -475,6 +475,25 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
         bgState.setRainbowVisibility(strength);
       }
     },
+    explodeStep(dt) {
+      if (bgState && bgState.group) {
+        bgState.group.rotation.y += dt * 4.5;
+        bgState.group.rotation.z += dt * 2.2;
+        bgState.group.scale.addScalar(dt * 0.45);
+      }
+      trollRoot.position.y += dt * 18;
+      trollRoot.rotation.z += dt * 8;
+      trollRoot.scale.addScalar(dt * 0.9);
+    },
+    resetExplosion() {
+      if (bgState && bgState.group) {
+        bgState.group.rotation.set(0, 0, 0);
+        bgState.group.scale.set(1, 1, 1);
+      }
+      trollRoot.position.copy(TROLL_PIVOT);
+      trollRoot.rotation.set(0, 0, 0);
+      trollRoot.scale.set(1, 1, 1);
+    },
     updateBackground(elapsed, cam) {
       if (bgState && typeof bgState.update === 'function') {
         bgState.update(elapsed, cam);

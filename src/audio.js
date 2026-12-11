@@ -4,9 +4,14 @@ export class SoundEngine {
     this.muted = false;
     this.noiseBuffer = null;
 
-    // Troll dancing song (Web Audio Buffer + AnalyserNode for lip-sync)
+    // Preloaded audio buffers
     this.songBuffer = null;
     this.songLoading = false;
+    this.shotBuffer = null;
+    this.shotLoading = false;
+    this.screamerBuffer = null;
+    this.screamerLoading = false;
+
     this.songSource = null;
     this.songPlaying = false;
     this.songOffset = 0;
@@ -29,22 +34,24 @@ export class SoundEngine {
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.muted ? 0 : 0.34;
+      this.musicGain.gain.value = this.muted ? 0 : 0.32;
       this.analyser.connect(this.musicGain);
       this.musicGain.connect(this.ctx.destination);
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
+    this._ensureShotLoaded();
+    this._ensureScreamerLoaded();
   }
 
   _buildNoiseBuffer() {
     const sr = this.ctx.sampleRate;
-    const len = Math.floor(sr * 0.25);
+    const len = Math.floor(sr * 0.45);
     const buf = this.ctx.createBuffer(1, len, sr);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.045));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.12));
     }
     this.noiseBuffer = buf;
   }
@@ -52,22 +59,50 @@ export class SoundEngine {
   setMuted(muted) {
     this.muted = muted;
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.34, this.ctx.currentTime, 0.03);
+      this.musicGain.gain.setTargetAtTime(muted ? 0 : 0.32, this.ctx.currentTime, 0.03);
     }
+  }
+
+  async _fetchBuffer(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const arr = await res.arrayBuffer();
+    return this.ctx.decodeAudioData(arr);
   }
 
   async _ensureSongLoaded() {
     if (this.songBuffer || this.songLoading || !this.ctx) return;
     this.songLoading = true;
     try {
-      const res = await fetch('./assets/audio/trololo.mp3');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const arr = await res.arrayBuffer();
-      this.songBuffer = await this.ctx.decodeAudioData(arr);
+      this.songBuffer = await this._fetchBuffer('./assets/audio/trololo.mp3');
     } catch (err) {
       console.warn('Could not load trololo.mp3:', err);
     } finally {
       this.songLoading = false;
+    }
+  }
+
+  async _ensureShotLoaded() {
+    if (this.shotBuffer || this.shotLoading || !this.ctx) return;
+    this.shotLoading = true;
+    try {
+      this.shotBuffer = await this._fetchBuffer('./assets/audio/shot.mp3');
+    } catch (err) {
+      console.warn('Could not load shot.mp3:', err);
+    } finally {
+      this.shotLoading = false;
+    }
+  }
+
+  async _ensureScreamerLoaded() {
+    if (this.screamerBuffer || this.screamerLoading || !this.ctx) return;
+    this.screamerLoading = true;
+    try {
+      this.screamerBuffer = await this._fetchBuffer('./assets/audio/screamer.mp3');
+    } catch (err) {
+      console.warn('Could not load screamer.mp3:', err);
+    } finally {
+      this.screamerLoading = false;
     }
   }
 
@@ -121,14 +156,10 @@ export class SoundEngine {
     this._stopSongSource();
   }
 
-  /**
-   * Returns 0..1 vocal mouth openness driven by the live Trolololo song spectrum.
-   */
   getVocalMouthLevel() {
     if (!this.songPlaying || !this.analyser || !this.freqData) return 0;
     this.analyser.getByteFrequencyData(this.freqData);
 
-    // Vocal fundamental + formants (~170Hz - 2700Hz => bins 1..16 at 44.1kHz / 256 FFT)
     let sum = 0;
     let peak = 0;
     const startBin = 1;
@@ -148,47 +179,81 @@ export class SoundEngine {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;
 
-    // Punchy gunshot transient
-    if (this.noiseBuffer) {
+    if (this.shotBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.shotBuffer;
+      src.playbackRate.value = 0.96 + Math.random() * 0.08;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.68, t);
+      src.connect(g).connect(this.ctx.destination);
+      src.start(t);
+    } else if (this.noiseBuffer) {
+      // Fallback synth gunshot while shot.mp3 finishes decoding
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.frequency.setValueAtTime(1100, t);
-      filter.Q.value = 0.8;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.42, t);
+      gain.gain.setValueAtTime(0.45, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       src.connect(filter).connect(gain).connect(this.ctx.destination);
       src.start(t);
     }
+  }
 
-    // Low thump
+  playExplosion() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.playbackRate.value = 0.45;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(950, t);
+      filter.frequency.exponentialRampToValueAtTime(120, t + 0.85);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.85, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      src.connect(filter).connect(g).connect(this.ctx.destination);
+      src.start(t);
+    }
+
     const sub = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(175, t);
-    sub.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-    subGain.gain.setValueAtTime(0.35, t);
-    subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    sub.connect(subGain).connect(this.ctx.destination);
+    const sg = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(110, t);
+    sub.frequency.exponentialRampToValueAtTime(24, t + 0.75);
+    sg.gain.setValueAtTime(0.55, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+    sub.connect(sg).connect(this.ctx.destination);
     sub.start(t);
-    sub.stop(t + 0.13);
+    sub.stop(t + 0.82);
+  }
 
-    // Magical pink sparkle shimmer
-    const notes = [1320, 1760, 2349];
-    for (let i = 0; i < notes.length; i++) {
+  playScreamer() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (this.screamerBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.screamerBuffer;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.95, t);
+      src.connect(g).connect(this.ctx.destination);
+      src.start(t);
+    } else {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'sine';
-      const st = t + i * 0.022;
-      osc.frequency.setValueAtTime(notes[i], st);
-      osc.frequency.exponentialRampToValueAtTime(notes[i] * 1.18, st + 0.14);
-      g.gain.setValueAtTime(0.06, st);
-      g.gain.exponentialRampToValueAtTime(0.001, st + 0.16);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(640, t);
+      osc.frequency.linearRampToValueAtTime(1280, t + 0.4);
+      g.gain.setValueAtTime(0.5, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
       osc.connect(g).connect(this.ctx.destination);
-      osc.start(st);
-      osc.stop(st + 0.17);
+      osc.start(t);
+      osc.stop(t + 1.55);
     }
   }
 
@@ -242,7 +307,6 @@ export class SoundEngine {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;
 
-    // Punch impact slap noise
     if (this.noiseBuffer) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -256,7 +320,6 @@ export class SoundEngine {
       src.start(t);
     }
 
-    // Heavy body thud
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
