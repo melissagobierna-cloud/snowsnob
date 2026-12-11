@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>SNOWSNOB</title>
+  <title>snob.exe</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
   <script type="importmap">
     {
       "imports": {
@@ -14,22 +14,22 @@
     }
   </script>
 </head>
-<body class="low-gpu bw-theme">
+<body class="light-silver-theme">
   <canvas id="game-canvas"></canvas>
 
-  <!-- Monochrome Damage Vignette -->
+  <!-- Bright Damage Vignette -->
   <div id="damage-vignette" class="vignette hidden"></div>
 
-  <!-- Bacon Hair FNaF-4 Screamer Overlay -->
+  <!-- Bacon Hair Screamer Overlay -->
   <div id="screamer-overlay" class="screamer-overlay hidden">
-    <img id="screamer-img" class="screamer-img" src="./assets/textures/bacon_hair.png" alt="Tocino Screamer" />
+    <img id="screamer-img" class="screamer-img" src="./assets/textures/bacon_hair.png" alt="Screamer" />
   </div>
 
   <!-- HUD (visible while playing) -->
   <div id="hud" class="hud hidden">
     <div class="hud-top-bar">
       <div class="hud-panel hud-top-left">
-        <div class="brand-mini">SNOWSNOB</div>
+        <div class="brand-mini">snob.exe</div>
         <div class="stat-row">
           <span class="label">VIDA</span>
           <div class="bar-track player-hp-track">
@@ -45,7 +45,7 @@
 
       <div class="hud-panel hud-top-center">
         <div class="boss-header">
-          <span id="wave-label" class="wave-badge">OLEADA 1</span>
+          <span id="wave-label" class="wave-badge">NIVEL 1</span>
           <span id="boss-name" class="boss-title">EL TROLL</span>
           <span id="troll-hp-text" class="boss-hp-num">120 / 120</span>
         </div>
@@ -62,9 +62,7 @@
 
       <div class="hud-panel hud-top-right">
         <div class="perf-row">
-          <span id="fps-badge" class="fps-badge">60 FPS</span>
-          <button id="gpu-btn" class="mini-btn" title="Cambiar perfil de GPU">GPU: Bajo</button>
-          <button id="mute-btn" class="mini-btn" title="Silenciar / Activar audio">🔊</button>
+          <button id="mute-btn" class="mini-btn" title="Silenciar / Activar sonido">🔊</button>
         </div>
         <div class="controls-mini">
           Clic: Disparar · WASD: Mover · R: Recargar · Esc: Pausa
@@ -87,12 +85,12 @@
       <span class="hm-diag hm-4"></span>
     </div>
     <div id="crit-callout" class="crit-callout hidden">¡HEADSHOT!</div>
-    <div id="wave-banner" class="wave-banner hidden">OLEADA 2</div>
+    <div id="wave-banner" class="wave-banner hidden">NIVEL 2</div>
 
     <!-- Bottom Right: Weapon Ammo -->
     <div class="hud-panel hud-bottom-right">
       <div class="ammo-display">
-        <span id="ammo-val" class="ammo-cur">12</span>
+        <span id="ammo-val" class="ammo-cur">16</span>
         <span class="ammo-sep">/</span>
         <span class="ammo-max">∞</span>
       </div>
@@ -103,34 +101,16 @@
   <!-- Start / Pause / Game Over Overlay -->
   <div id="overlay" class="overlay">
     <div class="card">
-      <div id="overlay-badge" class="badge-pill">WINDOWS XP 360° · OPTIMIZADO GPU</div>
-      <h1 id="overlay-title" class="title">SNOWSNOB</h1>
+      <h1 id="overlay-title" class="title">snob.exe</h1>
       <p id="overlay-desc" class="subtitle">
-        Dispara al Troll, destruye los videos que te persiguen y vigila tu espalda contra Slenderman XP.
+        Derrota al Troll para hacer explotar el mundo y pasar de nivel.
       </p>
 
       <div id="stats-summary" class="stats-summary hidden">
         <div class="sum-item"><span>Puntuación</span><strong id="sum-score">0</strong></div>
-        <div class="sum-item"><span>Oleada</span><strong id="sum-wave">1</strong></div>
+        <div class="sum-item"><span>Nivel</span><strong id="sum-wave">1</strong></div>
         <div class="sum-item"><span>Precisión</span><strong id="sum-acc">0%</strong></div>
         <div class="sum-item"><span>Headshots</span><strong id="sum-hs">0</strong></div>
-      </div>
-
-      <div class="quality-picker">
-        <span class="qp-label">Escenario 360°:</span>
-        <div class="qp-buttons">
-          <button class="vp-btn active" data-version="xp">Windows XP 360°</button>
-          <button class="vp-btn" data-version="snow">Parque Nevado</button>
-        </div>
-      </div>
-
-      <div class="quality-picker">
-        <span class="qp-label">Perfil GPU:</span>
-        <div class="qp-buttons">
-          <button class="qp-btn active" data-quality="low">Bajo GPU</button>
-          <button class="qp-btn" data-quality="medium">Balanceado</button>
-          <button class="qp-btn" data-quality="high">Alto</button>
-        </div>
       </div>
 
       <div class="actions">
@@ -140,7 +120,7 @@
       <div class="key-hints">
         <span><b>Ratón</b> Apuntar</span>
         <span><b>Clic / Espacio</b> Disparar</span>
-        <span><b>WASD</b> Esquivar</span>
+        <span><b>WASD</b> Mover</span>
         <span><b>R</b> Recargar</span>
       </div>
     </div>

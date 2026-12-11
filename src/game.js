@@ -23,8 +23,6 @@ const scoreVal = document.getElementById('score-val');
 const comboVal = document.getElementById('combo-val');
 const ammoVal = document.getElementById('ammo-val');
 const reloadHint = document.getElementById('reload-hint');
-const fpsBadge = document.getElementById('fps-badge');
-const gpuBtn = document.getElementById('gpu-btn');
 const muteBtn = document.getElementById('mute-btn');
 const crosshair = document.getElementById('crosshair');
 const hitmarker = document.getElementById('hitmarker');
@@ -38,19 +36,7 @@ const sumWave = document.getElementById('sum-wave');
 const sumAcc = document.getElementById('sum-acc');
 const sumHs = document.getElementById('sum-hs');
 
-const QUALITY_LABELS = {
-  low: 'GPU: Bajo',
-  medium: 'GPU: Medio',
-  high: 'GPU: Alto',
-};
-
-const QUALITY_DPR = {
-  low: 1.0,
-  medium: 1.35,
-  high: 1.75,
-};
-
-// Renderer configured for maximum low-end GPU efficiency
+// Renderer configured for low-end GPU efficiency
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
@@ -70,14 +56,11 @@ const sound = new SoundEngine();
 const videoPool = new VideoAttackPool();
 
 const bossName = document.getElementById('boss-name');
-const overlayBadge = document.getElementById('overlay-badge');
-const urlParams = new URLSearchParams(window.location.search);
-const initialVersion = urlParams.get('version') === 'snow' ? 'snow' : 'xp';
 
 const state = {
   quality: 'low',
-  version: initialVersion, // 'xp' | 'snow'
-  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'exploding' | 'screamer' | 'gameover'
+  version: 'xp',
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'round_explode' | 'exploding' | 'screamer' | 'gameover'
   score: 0,
   combo: 1,
   comboTimer: 0,
@@ -85,11 +68,13 @@ const state = {
   playerHp: 100,
   trollHp: 120,
   trollMaxHp: 120,
-  ammo: 12,
-  maxAmmo: 12,
+  ammo: 16,
+  maxAmmo: 16,
   reloading: false,
   reloadTimer: 0,
   fireCooldown: 0,
+  firingHeld: false,
+  invulnTimer: 0,
   shotsFired: 0,
   shotsHit: 0,
   headshots: 0,
@@ -103,8 +88,9 @@ const state = {
   playElapsed: 0,
   rainbowShown: false,
   rainbowStrength: 0,
+  roundExplodeTimer: 0,
   deathTimer: 0,
-  attackTimer: 1.4,
+  attackTimer: 1.3,
   trollKnockback: new THREE.Vector3(),
   trollOffset: new THREE.Vector3(),
   trollPhase: 0,
@@ -138,43 +124,12 @@ const tmpDanceEuler = new THREE.Euler();
 const tmpDanceQuat = new THREE.Quaternion();
 const startCamPos = new THREE.Vector3(12.07375, -9.15, -24.82454);
 
-function applyQuality(q) {
-  state.quality = q;
-  document.body.classList.toggle('low-gpu', q === 'low');
-  const maxDpr = QUALITY_DPR[q] || 1.0;
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+function applyRenderScale() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   if (sparkles) {
-    sparkles.setQuality(q, window.innerHeight, dpr);
-  }
-  gpuBtn.textContent = QUALITY_LABELS[q];
-  document.querySelectorAll('.qp-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.quality === q);
-  });
-}
-
-async function applyVersion(version, rebuildWorld = true) {
-  state.version = version === 'snow' ? 'snow' : 'xp';
-  const isXp = state.version === 'xp';
-  if (bossName) {
-    bossName.textContent = isXp ? 'EL TROLL' : 'EL TROLL DEL ÁRBOL';
-  }
-  if (state.mode === 'menu') {
-    if (overlayBadge) {
-      overlayBadge.textContent = isXp
-        ? 'WINDOWS XP 360° · OPTIMIZADO GPU'
-        : 'PARQUE NEVADO 360° · OPTIMIZADO GPU';
-    }
-    if (overlayTitle) overlayTitle.textContent = 'SNOWSNOB';
-    overlayDesc.textContent =
-      'Dispara al Troll, destruye los videos que te persiguen y vigila tu espalda contra Slenderman XP.';
-  }
-  document.querySelectorAll('.vp-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.version === state.version);
-  });
-  if (rebuildWorld && world && world.setBackgroundVersion) {
-    await world.setBackgroundVersion(state.version);
+    sparkles.setQuality('low', window.innerHeight, dpr);
   }
 }
 
@@ -195,7 +150,7 @@ function updateHUD() {
   trollHpBar.style.width = `${trollPct}%`;
   trollHpText.textContent = `${Math.max(0, Math.ceil(state.trollHp))} / ${state.trollMaxHp}`;
 
-  waveLabel.textContent = `OLEADA ${state.wave}`;
+  waveLabel.textContent = `NIVEL ${state.wave}`;
   scoreVal.textContent = state.score.toLocaleString('es-ES');
   comboVal.textContent = `x${state.combo}`;
   ammoVal.textContent = state.reloading ? '--' : state.ammo;
@@ -242,7 +197,7 @@ function spawnTrollProjectile(lateralOffset = 0) {
     .multiplyScalar(speed);
 
   scene.add(mesh);
-  projectiles.push({ slot, mesh, vel, speed, life: 5.5, radius: 1.45 });
+  projectiles.push({ slot, mesh, vel, speed, life: 5.5, radius: 1.75 });
 }
 
 function tryPointerLock() {
@@ -272,6 +227,8 @@ function startNewGame() {
   state.trollHp = 120;
   state.ammo = state.maxAmmo;
   state.reloading = false;
+  state.firingHeld = false;
+  state.invulnTimer = 0;
   state.shotsFired = 0;
   state.shotsHit = 0;
   state.headshots = 0;
@@ -285,6 +242,7 @@ function startNewGame() {
   state.playElapsed = 0;
   state.rainbowShown = false;
   state.rainbowStrength = 0;
+  state.roundExplodeTimer = 0;
   state.deathTimer = 0;
   state.attackTimer = 1.3;
   state.waveTransitionTimer = 0;
@@ -312,6 +270,7 @@ function startNewGame() {
 function triggerDeathSequence() {
   if (state.mode === 'exploding' || state.mode === 'screamer' || state.mode === 'gameover') return;
   state.mode = 'exploding';
+  state.firingHeld = false;
   state.deathTimer = 0;
   state.punchShake = 2.4;
   sound.stopSong();
@@ -326,12 +285,12 @@ function triggerDeathSequence() {
 
 function triggerGameOver() {
   state.mode = 'gameover';
+  state.firingHeld = false;
   if (screamerOverlay) screamerOverlay.classList.add('hidden');
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
 
-  if (overlayBadge) overlayBadge.textContent = 'GAME OVER';
   if (overlayTitle) overlayTitle.textContent = 'GAME OVER';
   overlayDesc.textContent = 'Has sido eliminado. Inténtalo de nuevo.';
   playBtn.textContent = 'JUGAR DE NUEVO';
@@ -346,7 +305,7 @@ function triggerGameOver() {
 function startReload() {
   if (state.reloading || state.ammo === state.maxAmmo || state.mode !== 'playing') return;
   state.reloading = true;
-  state.reloadTimer = 0.85;
+  state.reloadTimer = 0.55;
   sound.playReload();
   updateHUD();
 }
@@ -364,7 +323,7 @@ function shoot() {
   videoPool.unlock();
   state.ammo -= 1;
   state.shotsFired += 1;
-  state.fireCooldown = 0.16;
+  state.fireCooldown = 0.14;
   state.recoilAmount = 1.0;
   state.flashTimer = 0.075;
 
@@ -390,10 +349,11 @@ function shoot() {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     const distToRay = raycaster.ray.distanceSqToPoint(p.mesh.position);
-    if (distToRay <= p.radius * p.radius * 1.45) {
+    if (distToRay <= p.radius * p.radius * 1.65) {
       sparkles.emitImpactBurst(p.mesh.position, false, state.quality);
       sound.playHit(false);
-      state.score += 35 * state.combo;
+      state.score += 40 * state.combo;
+      state.playerHp = Math.min(100, state.playerHp + 3);
       state.shotsHit += 1;
       removeProjectileAt(i);
       hitSomething = true;
@@ -486,16 +446,36 @@ function onTrollDefeated() {
   const center = world.trollRoot.position;
   sparkles.emitImpactBurst(center, true, state.quality);
   sparkles.emitImpactBurst(tmpVecA.copy(center).add(new THREE.Vector3(0, 3.2, 0)), true, state.quality);
+  sound.playExplosion();
   sound.playWaveClear();
 
   state.score += 500 * state.wave;
+  state.mode = 'round_explode';
+  state.roundExplodeTimer = 0;
+  state.firingHeld = false;
+  state.punchShake = 2.0;
+  damageVignette.classList.remove('hidden');
+  updateHUD();
+}
+
+function finishRoundExplosion() {
+  if (world.resetExplosion) {
+    world.resetExplosion();
+  }
+  if (world.houseAndShadow) {
+    world.houseAndShadow.reset();
+  }
   state.wave += 1;
   state.trollMaxHp = 120 + (state.wave - 1) * 55;
   state.trollHp = state.trollMaxHp;
-  state.playerHp = Math.min(100, state.playerHp + 25);
-  state.waveTransitionTimer = 1.65;
+  state.playerHp = Math.min(100, state.playerHp + 35);
+  state.ammo = state.maxAmmo;
+  state.reloading = false;
+  state.waveTransitionTimer = 1.1;
+  state.mode = 'playing';
+  damageVignette.classList.add('hidden');
 
-  waveBanner.textContent = `OLEADA ${state.wave}`;
+  waveBanner.textContent = `NIVEL ${state.wave}`;
   waveBanner.classList.remove('hidden');
   updateHUD();
 }
@@ -504,7 +484,7 @@ function setupInput() {
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    applyQuality(state.quality);
+    applyRenderScale();
   });
 
   window.addEventListener('keydown', (e) => {
@@ -513,6 +493,7 @@ function setupInput() {
     if (code === 'KeyR') startReload();
     if (code === 'Space' && state.mode === 'playing') {
       e.preventDefault();
+      state.firingHeld = true;
       shoot();
     }
     if (code === 'Escape' && state.mode === 'playing' && document.pointerLockElement !== canvas) {
@@ -522,11 +503,14 @@ function setupInput() {
 
   window.addEventListener('keyup', (e) => {
     state.keys.delete(e.code);
+    if (e.code === 'Space') state.firingHeld = false;
   });
 
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) {
       state.dragging = false;
+    } else {
+      state.firingHeld = false;
     }
   });
 
@@ -535,6 +519,7 @@ function setupInput() {
     if (e.button !== 0) return;
 
     if (document.pointerLockElement === canvas) {
+      state.firingHeld = true;
       shoot();
       return;
     }
@@ -549,7 +534,7 @@ function setupInput() {
 
   window.addEventListener('mousemove', (e) => {
     if (state.mode !== 'playing') return;
-    const sens = 0.0022;
+    const sens = 0.0023;
     if (document.pointerLockElement === canvas) {
       state.yaw -= e.movementX * sens;
       state.pitch = THREE.MathUtils.clamp(state.pitch - e.movementY * sens, -1.1, 1.15);
@@ -559,12 +544,13 @@ function setupInput() {
       state.lastPointerX = e.clientX;
       state.lastPointerY = e.clientY;
       if (Math.abs(dx) + Math.abs(dy) > 2) state.dragMoved = true;
-      state.yaw -= dx * sens * 1.4;
-      state.pitch = THREE.MathUtils.clamp(state.pitch - dy * sens * 1.4, -1.1, 1.15);
+      state.yaw -= dx * sens * 1.45;
+      state.pitch = THREE.MathUtils.clamp(state.pitch - dy * sens * 1.45, -1.1, 1.15);
     }
   });
 
   window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) state.firingHeld = false;
     if (state.mode !== 'playing') return;
     if (state.dragging && !state.dragMoved && document.pointerLockElement !== canvas && e.button === 0) {
       shoot();
@@ -580,12 +566,6 @@ function setupInput() {
     }
   });
 
-  gpuBtn.addEventListener('click', () => {
-    const order = ['low', 'medium', 'high'];
-    const next = order[(order.indexOf(state.quality) + 1) % order.length];
-    applyQuality(next);
-  });
-
   muteBtn.addEventListener('click', () => {
     sound.setMuted(!sound.muted);
     videoPool.setMuted(sound.muted);
@@ -597,27 +577,15 @@ function setupInput() {
       pauseGame();
     }
   });
-
-  document.querySelectorAll('.qp-btn').forEach((btn) => {
-    btn.addEventListener('click', () => applyQuality(btn.dataset.quality));
-  });
-
-  document.querySelectorAll('.vp-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyVersion(btn.dataset.version).catch((err) => {
-        console.error('Error switching version:', err);
-      });
-    });
-  });
 }
 
 function pauseGame() {
   state.mode = 'paused';
+  state.firingHeld = false;
   sound.pauseSong();
   videoPool.pauseAll();
   overlay.classList.remove('hidden');
   statsSummary.classList.add('hidden');
-  if (overlayBadge) overlayBadge.textContent = 'PAUSA';
   if (overlayTitle) overlayTitle.textContent = 'PAUSA';
   overlayDesc.textContent = 'Juego en pausa. Pulsa continuar para seguir.';
   playBtn.textContent = 'CONTINUAR';
@@ -634,10 +602,6 @@ function resumeGame() {
   tryPointerLock();
 }
 
-// FPS monitoring
-let fpsFrames = 0;
-let fpsAccum = 0;
-
 let lastTime = performance.now();
 
 function animate(now) {
@@ -646,18 +610,31 @@ function animate(now) {
   lastTime = now;
   const elapsed = now * 0.001;
 
-  // FPS meter
-  fpsFrames += 1;
-  fpsAccum += dt;
-  if (fpsAccum >= 0.5) {
-    const fps = Math.round(fpsFrames / fpsAccum);
-    fpsBadge.textContent = `${fps} FPS`;
-    fpsFrames = 0;
-    fpsAccum = 0;
-  }
-
   if (!world || !sparkles) {
     renderer.render(scene, camera);
+    return;
+  }
+
+  if (state.mode === 'round_explode') {
+    state.roundExplodeTimer += dt;
+    camera.rotation.set(
+      state.pitch + Math.cos(elapsed * 58) * 0.11,
+      state.yaw + Math.sin(elapsed * 64) * 0.14,
+      Math.sin(elapsed * 44) * 0.1,
+      'YXZ'
+    );
+    world.explodeStep(dt);
+    if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
+    sparkles.emitImpactBurst(
+      tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12)),
+      true,
+      state.quality
+    );
+    sparkles.update(dt);
+    renderer.render(scene, camera);
+    if (state.roundExplodeTimer >= 1.0) {
+      finishRoundExplosion();
+    }
     return;
   }
 
@@ -678,7 +655,7 @@ function animate(now) {
     );
     sparkles.update(dt);
     renderer.render(scene, camera);
-    if (state.deathTimer >= 0.85) {
+    if (state.deathTimer >= 0.65) {
       state.mode = 'screamer';
       state.deathTimer = 0;
       damageVignette.classList.add('hidden');
@@ -746,8 +723,12 @@ function animate(now) {
     camera.position.y = -9.15 + Math.sin(state.walkBobPhase) * (moveX || moveZ ? 0.12 : 0.03);
   }
 
-  // Timers
+  // Timers + hold-to-fire auto-shoot
   if (state.fireCooldown > 0) state.fireCooldown -= dt;
+  if (state.invulnTimer > 0) state.invulnTimer -= dt;
+  if (state.mode === 'playing' && state.firingHeld && !state.reloading && state.fireCooldown <= 0) {
+    shoot();
+  }
   if (state.reloading) {
     state.reloadTimer -= dt;
     if (state.reloadTimer <= 0) {
@@ -897,18 +878,21 @@ function animate(now) {
     videoPool.updateAudio(p.slot, dist);
 
     if (dist < 1.8 && state.mode === 'playing') {
-      state.playerHp -= 22;
-      state.combo = 1;
-      state.vignetteTimer = 0.28;
-      state.punchShake = 0.7;
-      damageVignette.classList.remove('hidden');
-      sound.playPlayerHit();
-      updateHUD();
-      p.life = 0;
-      if (state.playerHp <= 0) {
-        triggerDeathSequence();
-        break;
+      if (state.invulnTimer <= 0) {
+        state.playerHp -= 14;
+        state.invulnTimer = 0.32;
+        state.combo = 1;
+        state.vignetteTimer = 0.28;
+        state.punchShake = 0.65;
+        damageVignette.classList.remove('hidden');
+        sound.playPlayerHit();
+        updateHUD();
+        if (state.playerHp <= 0) {
+          triggerDeathSequence();
+          break;
+        }
       }
+      p.life = 0;
     }
 
     if (p.life <= 0) {
@@ -916,15 +900,15 @@ function animate(now) {
     }
   }
 
-  // Update 3D House bugged Bacon Hair crowd + Windows XP Slenderman (attacks from behind!)
+  // Update 3D House bugged Bacon Hair crowd + smaller roaming Slenderman XP
   if (world.houseAndShadow) {
     world.houseAndShadow.update(dt, elapsed, state.mode, camera.position, state.yaw, (punchDir) => {
-      if (state.mode !== 'playing') return;
-      state.playerHp -= 10;
-      state.combo = 1;
-      state.vignetteTimer = 0.28;
-      state.punchShake = 1.0;
-      camera.position.addScaledVector(punchDir, 1.35);
+      if (state.mode !== 'playing' || state.invulnTimer > 0) return;
+      state.playerHp -= 4;
+      state.invulnTimer = 0.25;
+      state.vignetteTimer = 0.18;
+      state.punchShake = 0.35;
+      camera.position.addScaledVector(punchDir, 0.45);
       const pLen = Math.hypot(camera.position.x, camera.position.z);
       if (pLen > 34) {
         const s = 34 / pLen;
@@ -962,12 +946,11 @@ function animate(now) {
 }
 
 async function init() {
-  applyQuality('low');
-  await applyVersion(state.version, false);
+  applyRenderScale();
   setupInput();
-  world = await buildSnowsnobScene(scene, camera, state.version);
+  world = await buildSnowsnobScene(scene, camera, 'xp');
   sparkles = new PinkSparkleSystem(scene, world.brilloImage);
-  applyQuality(state.quality);
+  applyRenderScale();
   aimCameraAtTroll();
   requestAnimationFrame(animate);
 }
