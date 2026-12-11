@@ -470,6 +470,11 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
     muzzleAnchor,
     camMeta,
     setBackgroundVersion,
+    setRainbowVisibility(strength) {
+      if (bgState && typeof bgState.setRainbowVisibility === 'function') {
+        bgState.setRainbowVisibility(strength);
+      }
+    },
     updateBackground(elapsed, cam) {
       if (bgState && typeof bgState.update === 'function') {
         bgState.update(elapsed, cam);

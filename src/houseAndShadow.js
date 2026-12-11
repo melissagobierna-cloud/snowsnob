@@ -1,24 +1,103 @@
 import * as THREE from 'three';
 
-const CROWD_COUNT = 20;
+const CROWD_COUNT = 26;
+const RUNNER_START_INDEX = 17; // 0..16 bug/clip inside small house; 17..25 escape & run around world
+
+const XP_GLITTER_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalW;
+
+  void main() {
+    vUv = uv;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormalW = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const XP_GLITTER_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uTime;
+  uniform float uHitFlash;
+
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalW;
+
+  float hash31(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  void main() {
+    vec3 base = texture2D(uMap, vUv).rgb;
+
+    // Brighten Bliss texture slightly + soft rim glow for 3D Slenderman readability
+    float rim = 1.0 - abs(vNormalW.y) * 0.35;
+    vec3 col = base * (1.05 + 0.2 * rim);
+
+    // Animated sparkling glitter ("brillantina") across the 3D body
+    vec3 cellA = floor(vWorldPos * 16.0);
+    vec3 cellB = floor(vWorldPos * 29.0 + 7.3);
+    float randA = hash31(cellA);
+    float randB = hash31(cellB);
+
+    float twinkleA = pow(max(0.0, sin(uTime * 11.0 + randA * 62.83)), 10.0) * step(0.84, randA);
+    float twinkleB = pow(max(0.0, sin(uTime * 15.0 + randB * 62.83)), 12.0) * step(0.88, randB);
+
+    vec3 glitterColA = mix(vec3(1.0, 0.96, 0.72), vec3(0.75, 0.98, 1.0), fract(randA * 17.0));
+    vec3 glitterColB = mix(vec3(1.0, 0.75, 0.95), vec3(1.0, 1.0, 1.0), fract(randB * 23.0));
+
+    col += glitterColA * twinkleA * 1.45 + glitterColB * twinkleB * 1.35;
+
+    // Subtle iridescent shimmer band
+    float sheen = 0.08 * sin(vWorldPos.y * 5.0 - uTime * 3.5);
+    col += vec3(0.18, 0.22, 0.28) * max(0.0, sheen);
+
+    // White hit flash when shot
+    col = mix(col, vec3(1.0), clamp(uHitFlash, 0.0, 1.0));
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+function createXpGlitterMaterial(blissTex, timeUniform) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: blissTex },
+      uTime: timeUniform,
+      uHitFlash: { value: 0.0 },
+    },
+    vertexShader: XP_GLITTER_VERTEX,
+    fragmentShader: XP_GLITTER_FRAGMENT,
+  });
+}
 
 /**
  * Builds:
- * 1) A 3D house with a hollow dark doorway and an InstancedMesh crowd of
- *    Roblox Bacon Hair characters that spawn inside, jam, bug out, and pile up at the door.
- * 2) A 3D articulated Shadow Fighter textured with Windows XP Bliss that chases
- *    and punches the player.
+ * 1) A compact 3D house where Bacon Hair characters clip/bug through walls & door,
+ *    with several escaping to sprint around the Bliss world.
+ * 2) A tall lanky human-proportioned Slenderman XP with glittery Windows XP Bliss
+ *    texture that flanks behind the player's back to punch them and reacts to shots.
  */
 export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) {
   const root = new THREE.Group();
+  const timeUniform = { value: 0 };
 
   // =========================================================================
-  // 1. 3D HOUSE (left-midground of arena on ground plane y = -10.2)
+  // 1. SMALLER 3D HOUSE (placed clearly on left meadow, scale 0.56)
   // =========================================================================
+  const housePos = new THREE.Vector3(-14.5, -10.2, -5.5);
+  const houseRotY = 0.85;
+  const houseScale = 0.56;
+
   const houseGroup = new THREE.Group();
-  const housePos = new THREE.Vector3(-15.5, -10.2, -5.5);
   houseGroup.position.copy(housePos);
-  houseGroup.rotation.y = 0.85; // Doorway angled visibly toward player & center arena
+  houseGroup.rotation.y = houseRotY;
+  houseGroup.scale.setScalar(houseScale);
 
   const wallMat = new THREE.MeshBasicMaterial({ color: 0xf4e8d1 });
   const trimMat = new THREE.MeshBasicMaterial({ color: 0x8b5a2b });
@@ -45,19 +124,18 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   addBox(0.45, 5.6, 8.2, -3.9, 2.95, 0, wallMat);
   addBox(0.45, 5.6, 8.2, 3.9, 2.95, 0, wallMat);
 
-  // Front wall split around an open 2.2 x 3.8 doorway at z = +3.9
-  addBox(2.9, 5.6, 0.45, -2.65, 2.95, 3.9, wallMat); // Front-left
-  addBox(2.9, 5.6, 0.45, 2.65, 2.95, 3.9, wallMat);  // Front-right
-  addBox(2.4, 1.85, 0.45, 0, 4.82, 3.9, wallMat);    // Above door
-  // Doorframe trim
+  // Front wall with open doorway
+  addBox(2.9, 5.6, 0.45, -2.65, 2.95, 3.9, wallMat);
+  addBox(2.9, 5.6, 0.45, 2.65, 2.95, 3.9, wallMat);
+  addBox(2.4, 1.85, 0.45, 0, 4.82, 3.9, wallMat);
   addBox(0.18, 3.9, 0.62, -1.15, 2.05, 3.95, trimMat);
   addBox(0.18, 3.9, 0.62, 1.15, 2.05, 3.95, trimMat);
   addBox(2.48, 0.22, 0.62, 0, 3.95, 3.95, trimMat);
 
-  // Dark hollow interior backing so characters emerge from inside
+  // Dark interior
   addBox(7.4, 5.3, 7.2, 0, 2.8, -0.2, darkIntMat);
 
-  // Windows on front & side
+  // Windows
   addBox(1.4, 1.4, 0.12, -2.65, 3.4, 4.14, winMat);
   addBox(1.4, 1.4, 0.12, 2.65, 3.4, 4.14, winMat);
   addBox(0.12, 1.5, 1.6, 4.14, 3.4, 0.4, winMat);
@@ -71,19 +149,21 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   disposables.push(roofGeo);
   addBox(1.0, 2.3, 1.0, -2.2, 7.8, -1.5, trimMat);
 
-  // Invisible doorway hit volume so player can shoot & scatter the jammed pile
-  const doorHitGeo = new THREE.BoxGeometry(3.2, 4.2, 3.2);
+  // Hitbox around the small house so shooting it scatters the bugged crowd
+  const doorHitGeo = new THREE.BoxGeometry(8.8, 7.2, 9.2);
   const doorHitMat = new THREE.MeshBasicMaterial({ visible: false });
   const doorHitMesh = new THREE.Mesh(doorHitGeo, doorHitMat);
-  doorHitMesh.position.set(0, 2.1, 4.1);
+  doorHitMesh.position.set(0, 3.4, 0.5);
   doorHitMesh.userData = { isCrowd: true };
   houseGroup.add(doorHitMesh);
   disposables.push(doorHitGeo, doorHitMat);
 
+  root.add(houseGroup);
+
   // =========================================================================
-  // 2. BUGGED BACON HAIR CROWD PILING UP IN THE DOORWAY (1 draw call!)
+  // 2. BACON HAIR CROWD: CLIPPING/BUGGING THROUGH HOUSE + WORLD RUNNERS
   // =========================================================================
-  const charGeo = new THREE.PlaneGeometry(1.75, 2.15);
+  const charGeo = new THREE.PlaneGeometry(1.35, 1.65);
   const charMat = new THREE.MeshBasicMaterial({
     map: baconTex,
     alphaTest: 0.35,
@@ -92,254 +172,327 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
   });
   const crowdMesh = new THREE.InstancedMesh(charGeo, charMat, CROWD_COUNT);
   crowdMesh.renderOrder = 18;
-  houseGroup.add(crowdMesh);
+  crowdMesh.frustumCulled = false;
+  root.add(crowdMesh);
   disposables.push(charGeo, charMat, crowdMesh);
+
+  const cosH = Math.cos(houseRotY);
+  const sinH = Math.sin(houseRotY);
+  const localToWorldXZ = (lx, lz) => ({
+    x: housePos.x + lx * cosH + lz * sinH,
+    z: housePos.z - lx * sinH + lz * cosH,
+  });
 
   const agents = [];
   for (let i = 0; i < CROWD_COUNT; i++) {
+    const isRunner = i >= RUNNER_START_INDEX;
+    const angle = Math.random() * Math.PI * 2;
+    const startLocalX = (Math.random() - 0.5) * 4.4;
+    const startLocalZ = (Math.random() - 0.5) * 4.4;
+    const wp = localToWorldXZ(startLocalX, startLocalZ);
+
+    // House-bugged Bacons clip right through walls, doorway, and corners!
+    const wallTargets = [
+      { lx: 2.25, lz: (Math.random() - 0.5) * 3.6 },
+      { lx: -2.25, lz: (Math.random() - 0.5) * 3.6 },
+      { lx: (Math.random() - 0.5) * 1.4, lz: 2.2 },
+      { lx: (Math.random() - 0.5) * 3.8, lz: -2.2 },
+    ];
+    const wt = wallTargets[i % wallTargets.length];
+    const worldTarget = localToWorldXZ(wt.lx, wt.lz);
+
     agents.push({
-      active: i < 8, // Start with a jam already forming, more pour out immediately
-      spawnDelay: i < 8 ? 0 : (i - 7) * 0.55,
-      x: (Math.random() - 0.5) * 1.1,
-      y: 1.15,
-      z: 1.2 + Math.random() * 2.4,
-      targetX: (Math.random() - 0.5) * 1.55,
-      targetY: 1.15 + Math.floor(i / 6) * 0.88 + Math.random() * 0.35,
-      targetZ: 3.65 + Math.random() * 1.15,
-      vx: 0,
+      isRunner,
+      x: wp.x,
+      y: -9.35,
+      z: wp.z,
+      vx: isRunner ? Math.cos(angle) * 6.5 : 0,
       vy: 0,
-      vz: 0,
+      vz: isRunner ? Math.sin(angle) * 6.5 : 0,
+      jamX: worldTarget.x,
+      jamY: -9.35 + (i % 3) * 0.55,
+      jamZ: worldTarget.z,
+      runAngle: angle,
+      runSpeed: 5.5 + Math.random() * 4.2,
+      turnTimer: 1.5 + Math.random() * 3.0,
       glitchSeed: Math.random() * 100,
-      spinVel: (Math.random() - 0.5) * 14,
-      rotY: 0,
+      spinVel: (Math.random() - 0.5) * 18,
+      rotY: angle,
       rotZ: 0,
-      popTimer: 3 + Math.random() * 5,
     });
   }
 
-  root.add(houseGroup);
-
   // =========================================================================
-  // 3. 3D WINDOWS XP SHADOW FIGHTER (chases & punches the player)
+  // 3. LANKY HUMAN SLENDERMAN XP (GLITTERY WINDOWS XP BLISS TEXTURE)
   // =========================================================================
-  const shadowGroup = new THREE.Group();
-  shadowGroup.position.set(13.5, -10.2, -4.5);
-  shadowGroup.scale.set(0.72, 0.72, 0.72);
+  const slenderGroup = new THREE.Group();
+  slenderGroup.position.set(14.0, -10.2, 8.0);
 
-  // Darkened Windows XP Bliss material (clearly shows XP Bliss sky/hill on a shadow silhouette)
-  const xpShadowMat = new THREE.MeshBasicMaterial({
-    map: blissTex,
-    color: 0x3b4c63,
-    fog: false,
-  });
+  const xpGlitterMat = createXpGlitterMaterial(blissTex, timeUniform);
   const shadowAuraMat = new THREE.MeshBasicMaterial({
-    color: 0x050811,
+    color: 0x050508,
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.55,
     depthWrite: false,
   });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xa5f3fc, fog: false });
-  disposables.push(xpShadowMat, shadowAuraMat, eyeMat);
+  disposables.push(xpGlitterMat, shadowAuraMat);
 
-  // Ground shadow circle
-  const gShadowGeo = new THREE.CircleGeometry(1.5, 16);
+  // Ground shadow disc
+  const gShadowGeo = new THREE.CircleGeometry(1.35, 16);
   gShadowGeo.rotateX(-Math.PI / 2);
   const gShadow = new THREE.Mesh(gShadowGeo, shadowAuraMat);
   gShadow.position.y = 0.04;
-  shadowGroup.add(gShadow);
+  slenderGroup.add(gShadow);
   disposables.push(gShadowGeo);
 
-  const shadowBody = new THREE.Group();
-  shadowGroup.add(shadowBody);
+  const slenderBody = new THREE.Group();
+  slenderGroup.add(slenderBody);
 
-  // Torso
-  const torsoGeo = new THREE.BoxGeometry(1.45, 1.75, 0.78);
-  const torso = new THREE.Mesh(torsoGeo, xpShadowMat);
-  torso.position.y = 2.35;
-  shadowBody.add(torso);
+  // Elongated lean torso + narrow hips (total height ~5.85 units!)
+  const torsoGeo = new THREE.CylinderGeometry(0.46, 0.32, 2.05, 10);
+  const torso = new THREE.Mesh(torsoGeo, xpGlitterMat);
+  torso.position.y = 3.75;
+  torso.scale.set(1.12, 1.0, 0.56);
+  slenderBody.add(torso);
   disposables.push(torsoGeo);
 
-  // Head + glowing eyes
-  const headGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
-  const head = new THREE.Mesh(headGeo, xpShadowMat);
-  head.position.y = 3.78;
-  shadowBody.add(head);
+  const hipGeo = new THREE.BoxGeometry(0.68, 0.36, 0.38);
+  const hips = new THREE.Mesh(hipGeo, xpGlitterMat);
+  hips.position.y = 2.65;
+  slenderBody.add(hips);
+  disposables.push(hipGeo);
+
+  // Long thin neck + eerie featureless Slenderman head
+  const neckGeo = new THREE.CylinderGeometry(0.13, 0.16, 0.48, 8);
+  const neck = new THREE.Mesh(neckGeo, xpGlitterMat);
+  neck.position.y = 4.98;
+  slenderBody.add(neck);
+  disposables.push(neckGeo);
+
+  const headGeo = new THREE.SphereGeometry(0.42, 14, 12);
+  const head = new THREE.Mesh(headGeo, xpGlitterMat);
+  head.position.y = 5.56;
+  head.scale.set(0.84, 1.28, 0.9);
+  slenderBody.add(head);
   disposables.push(headGeo);
 
-  const eyeGeo = new THREE.BoxGeometry(0.18, 0.14, 0.08);
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(-0.22, 3.85, 0.5);
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeR.position.set(0.22, 3.85, 0.5);
-  shadowBody.add(eyeL, eyeR);
-  disposables.push(eyeGeo);
+  // Super-long lanky human arms with forearm + fist
+  const upperArmGeo = new THREE.CylinderGeometry(0.11, 0.095, 1.48, 8);
+  const foreArmGeo = new THREE.CylinderGeometry(0.095, 0.075, 1.48, 8);
+  const fistGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  disposables.push(upperArmGeo, foreArmGeo, fistGeo);
 
-  // Articulated Arms + big Fists for punching
-  const armGeo = new THREE.BoxGeometry(0.46, 1.45, 0.46);
-  const fistGeo = new THREE.SphereGeometry(0.36, 10, 8);
-  disposables.push(armGeo, fistGeo);
+  const makeSlenderArm = (side) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.64, 4.66, 0);
 
-  const makeArm = (side) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 1.02, 3.02, 0);
-    const armMesh = new THREE.Mesh(armGeo, xpShadowMat);
-    armMesh.position.y = -0.62;
-    const fistMesh = new THREE.Mesh(fistGeo, xpShadowMat);
-    fistMesh.position.set(0, -1.38, 0.08);
-    pivot.add(armMesh, fistMesh);
-    shadowBody.add(pivot);
-    return pivot;
+    const upper = new THREE.Mesh(upperArmGeo, xpGlitterMat);
+    upper.position.y = -0.72;
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -1.42;
+    elbow.rotation.x = -0.22;
+
+    const fore = new THREE.Mesh(foreArmGeo, xpGlitterMat);
+    fore.position.y = -0.72;
+
+    const fist = new THREE.Mesh(fistGeo, xpGlitterMat);
+    fist.position.set(0, -1.5, 0.05);
+
+    elbow.add(fore, fist);
+    shoulder.add(upper, elbow);
+    slenderBody.add(shoulder);
+    return { shoulder, elbow };
   };
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
+  const leftArm = makeSlenderArm(-1);
+  const rightArm = makeSlenderArm(1);
 
-  // Articulated Legs
-  const legGeo = new THREE.BoxGeometry(0.56, 1.48, 0.58);
+  // Super-long spindly legs
+  const legGeo = new THREE.CylinderGeometry(0.15, 0.1, 2.7, 8);
   disposables.push(legGeo);
-  const makeLeg = (side) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.4, 1.48, 0);
-    const legMesh = new THREE.Mesh(legGeo, xpShadowMat);
-    legMesh.position.y = -0.72;
-    pivot.add(legMesh);
-    shadowBody.add(pivot);
-    return pivot;
+  const makeSlenderLeg = (side) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.24, 2.6, 0);
+    const legMesh = new THREE.Mesh(legGeo, xpGlitterMat);
+    legMesh.position.y = -1.32;
+    hip.add(legMesh);
+    slenderBody.add(hip);
+    return hip;
   };
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
+  const leftLeg = makeSlenderLeg(-1);
+  const rightLeg = makeSlenderLeg(1);
 
-  // Hitbox for shooting the Shadow Fighter
-  const shadowHitGeo = new THREE.BoxGeometry(2.2, 4.4, 2.0);
-  const shadowHitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const shadowHitMesh = new THREE.Mesh(shadowHitGeo, shadowHitMat);
-  shadowHitMesh.position.y = 2.2;
-  shadowHitMesh.userData = { isShadow: true };
-  shadowGroup.add(shadowHitMesh);
-  disposables.push(shadowHitGeo, shadowHitMat);
+  // Hitboxes for shooting Slenderman XP (body + head)
+  const slenderBodyHitGeo = new THREE.BoxGeometry(1.5, 4.6, 1.2);
+  const slenderHitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const slenderBodyHit = new THREE.Mesh(slenderBodyHitGeo, slenderHitMat);
+  slenderBodyHit.position.y = 2.6;
+  slenderBodyHit.userData = { isShadow: true, isShadowHead: false };
 
-  root.add(shadowGroup);
+  const slenderHeadHitGeo = new THREE.SphereGeometry(0.75, 10, 8);
+  const slenderHeadHit = new THREE.Mesh(slenderHeadHitGeo, slenderHitMat);
+  slenderHeadHit.position.y = 5.55;
+  slenderHeadHit.userData = { isShadow: true, isShadowHead: true };
+
+  slenderGroup.add(slenderBodyHit, slenderHeadHit);
+  disposables.push(slenderBodyHitGeo, slenderHeadHitGeo, slenderHitMat);
+
+  root.add(slenderGroup);
   scene.add(root);
 
-  // Shadow Fighter runtime state
-  const shadowState = {
-    spawnTimer: 2.2,
+  const slenderState = {
+    hp: 100,
+    maxHp: 100,
+    spawnTimer: 2.0,
+    respawnTimer: 0,
     active: false,
     walkPhase: 0,
     punchTimer: 0,
-    punchCooldown: 0.8,
-    punchSide: 1, // 1 = right, -1 = left
+    punchCooldown: 0.7,
+    punchSide: 1,
     punchHitApplied: false,
+    stunTimer: 0,
     hitFlash: 0,
     knockback: new THREE.Vector3(),
   };
 
   const dummy = new THREE.Object3D();
-  const tmpDir = new THREE.Vector3();
+  const tmpTarget = new THREE.Vector3();
+  const tmpMove = new THREE.Vector3();
+
+  function setSlenderHitboxes(enabled) {
+    slenderBodyHit.visible = enabled;
+    slenderHeadHit.visible = enabled;
+  }
+
+  function spawnSlenderBehindPlayer(cameraPos, playerYaw) {
+    const backX = Math.sin(playerYaw);
+    const backZ = Math.cos(playerYaw);
+    const sx = THREE.MathUtils.clamp(cameraPos.x + backX * 14.5 + (Math.random() - 0.5) * 6, -32, 32);
+    const sz = THREE.MathUtils.clamp(cameraPos.z + backZ * 14.5 + (Math.random() - 0.5) * 6, -32, 32);
+    slenderGroup.position.set(sx, -10.2, sz);
+    slenderState.hp = slenderState.maxHp;
+    slenderState.active = true;
+    slenderState.stunTimer = 0;
+    slenderState.punchTimer = 0;
+    slenderState.knockback.set(0, 0, 0);
+    slenderGroup.visible = true;
+    setSlenderHitboxes(true);
+  }
 
   function reset() {
-    shadowState.spawnTimer = 2.2;
-    shadowState.active = false;
-    shadowState.punchTimer = 0;
-    shadowState.punchCooldown = 0.8;
-    shadowState.punchHitApplied = false;
-    shadowState.hitFlash = 0;
-    shadowState.knockback.set(0, 0, 0);
-    shadowGroup.position.set(13.5, -10.2, -4.5);
-    shadowGroup.visible = false;
+    slenderState.hp = slenderState.maxHp;
+    slenderState.spawnTimer = 2.0;
+    slenderState.respawnTimer = 0;
+    slenderState.active = false;
+    slenderState.punchTimer = 0;
+    slenderState.punchCooldown = 0.7;
+    slenderState.punchHitApplied = false;
+    slenderState.stunTimer = 0;
+    slenderState.hitFlash = 0;
+    slenderState.knockback.set(0, 0, 0);
+    slenderGroup.position.set(14.0, -10.2, 8.0);
+    slenderGroup.visible = false;
+    setSlenderHitboxes(false);
   }
 
   function scatterCrowd() {
     for (const a of agents) {
-      if (!a.active) continue;
-      a.vy += 4.5 + Math.random() * 4.5;
-      a.vx += (Math.random() - 0.5) * 4.0;
-      a.vz += 1.5 + Math.random() * 2.5;
+      a.vy += 5.5 + Math.random() * 5.0;
+      if (!a.isRunner) {
+        a.vx += (Math.random() - 0.5) * 6.0;
+        a.vz += (Math.random() - 0.5) * 6.0;
+      }
     }
   }
 
-  function knockbackShadow(rayDir) {
-    shadowState.knockback.addScaledVector(rayDir, 5.2);
-    shadowState.knockback.y = 0;
-    shadowState.hitFlash = 0.12;
+  /**
+   * Damages and knocks back Slenderman XP when shot by the player.
+   * Returns { hitPointWorld, defeated, hp, maxHp }.
+   */
+  function hitSlender(rayDir, isHeadshot) {
+    if (!slenderState.active) return { defeated: false, hp: 0, maxHp: slenderState.maxHp };
+    const dmg = isHeadshot ? 45 : 25;
+    slenderState.hp = Math.max(0, slenderState.hp - dmg);
+    slenderState.hitFlash = 0.14;
+    slenderState.stunTimer = 0.42;
+    slenderState.punchTimer = 0; // Interrupt windup punch!
+    slenderState.knockback.addScaledVector(rayDir, isHeadshot ? 8.5 : 6.2);
+    slenderState.knockback.y = 0;
+
+    let defeated = false;
+    if (slenderState.hp <= 0) {
+      defeated = true;
+      slenderState.active = false;
+      slenderState.respawnTimer = 6.5;
+      slenderGroup.visible = false;
+      setSlenderHitboxes(false);
+    }
+    return {
+      defeated,
+      hp: slenderState.hp,
+      maxHp: slenderState.maxHp,
+      worldPos: slenderGroup.position.clone().add(new THREE.Vector3(0, 3.2, 0)),
+    };
   }
 
   function updateCrowd(dt, elapsed) {
     for (let i = 0; i < CROWD_COUNT; i++) {
       const a = agents[i];
-      if (!a.active) {
-        a.spawnDelay -= dt;
-        if (a.spawnDelay <= 0) {
-          a.active = true;
-          a.x = (Math.random() - 0.5) * 0.8;
-          a.y = 1.15;
-          a.z = 0.2;
-          a.vx = 0;
-          a.vy = 0;
-          a.vz = 0;
-        } else {
-          dummy.position.set(0, -50, 0);
-          dummy.scale.set(0, 0, 0);
-          dummy.updateMatrix();
-          crowdMesh.setMatrixAt(i, dummy.matrix);
-          continue;
+
+      if (a.isRunner) {
+        // Escaped Bacons sprint around the Bliss meadow!
+        a.turnTimer -= dt;
+        if (a.turnTimer <= 0) {
+          a.runAngle += (Math.random() - 0.5) * 2.2;
+          a.turnTimer = 1.2 + Math.random() * 2.5;
         }
-      }
-
-      // Walk forward out of house until jammed at doorway
-      const dx = a.targetX - a.x;
-      const dy = a.targetY - a.y;
-      const dz = a.targetZ - a.z;
-      const dist = Math.hypot(dx, dz);
-
-      if (dist > 0.35) {
-        a.vx = THREE.MathUtils.lerp(a.vx, (dx / dist) * 2.4, dt * 4);
-        a.vz = THREE.MathUtils.lerp(a.vz, (dz / dist) * 2.4, dt * 4);
+        const horiz = Math.hypot(a.x, a.z);
+        if (horiz > 33) {
+          a.runAngle = Math.atan2(-a.z, -a.x) + (Math.random() - 0.5) * 0.7;
+        }
+        a.vx = Math.cos(a.runAngle) * a.runSpeed;
+        a.vz = Math.sin(a.runAngle) * a.runSpeed;
+        a.x += a.vx * dt;
+        a.z += a.vz * dt;
+        a.vy -= 18 * dt;
+        a.y += a.vy * dt;
+        if (a.y < -9.35) {
+          a.y = -9.35;
+          a.vy = 2.4 + Math.random() * 1.4; // Bouncy frantic sprint hop
+        }
+        a.rotY = Math.atan2(a.vx, a.vz);
+        a.rotZ = Math.sin(elapsed * 16 + a.glitchSeed) * 0.24;
       } else {
-        // Bugged / jammed physics jitter at the doorway!
-        a.vx += (Math.random() - 0.5) * 18 * dt;
-        a.vz += (Math.random() - 0.5) * 18 * dt;
-        a.vy += (dy * 12 + (Math.random() - 0.5) * 14) * dt;
-        a.rotY += a.spinVel * dt;
-        a.rotZ = Math.sin(elapsed * 28 + a.glitchSeed) * 0.42;
+        // House-bugged Bacons clip right through walls & doorframe!
+        const dx = a.jamX - a.x;
+        const dy = a.jamY - a.y;
+        const dz = a.jamZ - a.z;
+        a.vx += (dx * 6.5 + (Math.random() - 0.5) * 26) * dt;
+        a.vy += (dy * 10.0 + (Math.random() - 0.5) * 22 - 11) * dt;
+        a.vz += (dz * 6.5 + (Math.random() - 0.5) * 26) * dt;
 
-        a.popTimer -= dt;
-        if (a.popTimer <= 0) {
-          // Ragdoll pop forward/up, then recycle back inside the house
-          if (a.z < 5.4) {
-            a.vz = 4.5;
-            a.vy = 5.0;
-            a.popTimer = 0.9;
-          } else {
-            a.x = (Math.random() - 0.5) * 0.9;
-            a.y = 1.15;
-            a.z = 0.3;
-            a.vx = 0;
-            a.vy = 0;
-            a.vz = 0;
-            a.popTimer = 3.5 + Math.random() * 5.0;
-          }
+        a.x += a.vx * dt;
+        a.y += a.vy * dt;
+        a.z += a.vz * dt;
+        a.vx *= Math.max(0, 1 - dt * 5);
+        a.vz *= Math.max(0, 1 - dt * 5);
+
+        if (a.y < -9.45) {
+          a.y = -9.45;
+          a.vy = Math.abs(a.vy) * 0.45 + Math.random() * 1.6;
         }
-      }
-
-      // Apply velocity + gravity + ground clamp + doorway wall clamp
-      a.vy -= 14 * dt;
-      a.x += a.vx * dt;
-      a.y += a.vy * dt;
-      a.z += a.vz * dt;
-      a.vx *= Math.max(0, 1 - dt * 5);
-      a.vz *= Math.max(0, 1 - dt * 5);
-
-      if (a.y < 1.12) {
-        a.y = 1.12;
-        a.vy = Math.max(0, a.vy * -0.35);
-      }
-      if (a.z > 3.2 && a.z < 5.2) {
-        a.x = THREE.MathUtils.clamp(a.x, -1.15, 1.15);
+        if (a.y > -6.6) {
+          a.y = -6.6;
+          a.vy = -2.0;
+        }
+        a.rotY += a.spinVel * dt;
+        a.rotZ = Math.sin(elapsed * 30 + a.glitchSeed) * 0.55;
       }
 
       dummy.position.set(a.x, a.y, a.z);
       dummy.rotation.set(
-        Math.sin(elapsed * 22 + a.glitchSeed) * 0.16,
+        a.isRunner ? 0.12 : Math.sin(elapsed * 24 + a.glitchSeed) * 0.28,
         a.rotY,
         a.rotZ
       );
@@ -350,134 +503,190 @@ export function buildHouseAndShadow(scene, disposables, { baconTex, blissTex }) 
     crowdMesh.instanceMatrix.needsUpdate = true;
   }
 
-  function updateShadow(dt, elapsed, mode, cameraPos, onPlayerPunched) {
+  function updateSlender(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched) {
+    timeUniform.value = elapsed;
+
     if (mode !== 'playing') {
-      shadowGroup.visible = mode !== 'menu' ? shadowState.active : true;
+      slenderGroup.visible = mode === 'menu' ? true : slenderState.active;
       if (mode === 'menu') {
-        shadowGroup.position.set(13.5, -10.2, -4.5);
-        shadowGroup.lookAt(0, -10.2, 0);
-        leftArm.rotation.x = Math.sin(elapsed * 2.5) * 0.25;
-        rightArm.rotation.x = -Math.sin(elapsed * 2.5) * 0.25;
+        slenderGroup.position.set(13.5, -10.2, -3.5);
+        slenderGroup.lookAt(0, -10.2, 0);
+        leftArm.shoulder.rotation.x = Math.sin(elapsed * 2.2) * 0.2;
+        rightArm.shoulder.rotation.x = -Math.sin(elapsed * 2.2) * 0.2;
+        xpGlitterMat.uniforms.uHitFlash.value = 0;
       }
       return;
     }
 
-    if (!shadowState.active) {
-      shadowState.spawnTimer -= dt;
-      if (shadowState.spawnTimer <= 0) {
-        shadowState.active = true;
-        shadowGroup.visible = true;
-      } else {
+    // Handle initial spawn / post-defeat respawn behind player's back
+    if (!slenderState.active) {
+      if (slenderState.respawnTimer > 0) {
+        slenderState.respawnTimer -= dt;
+        if (slenderState.respawnTimer <= 0) {
+          spawnSlenderBehindPlayer(cameraPos, playerYaw);
+        }
         return;
       }
+      slenderState.spawnTimer -= dt;
+      if (slenderState.spawnTimer <= 0) {
+        spawnSlenderBehindPlayer(cameraPos, playerYaw);
+      }
+      return;
     }
 
-    // Hit flash tint
-    if (shadowState.hitFlash > 0) {
-      shadowState.hitFlash -= dt;
-      xpShadowMat.color.setHex(0xff7ae5);
-    } else {
-      xpShadowMat.color.setHex(0x3b4c63);
+    if (slenderState.hitFlash > 0) {
+      slenderState.hitFlash = Math.max(0, slenderState.hitFlash - dt);
+    }
+    xpGlitterMat.uniforms.uHitFlash.value = slenderState.hitFlash / 0.14;
+
+    if (slenderState.stunTimer > 0) {
+      slenderState.stunTimer -= dt;
     }
 
-    // Apply knockback
-    shadowState.knockback.multiplyScalar(Math.max(0, 1 - dt * 6));
-    shadowGroup.position.addScaledVector(shadowState.knockback, dt);
-    shadowGroup.position.y = -10.2;
+    // Apply shot knockback
+    slenderState.knockback.multiplyScalar(Math.max(0, 1 - dt * 5.5));
+    slenderGroup.position.addScaledVector(slenderState.knockback, dt);
+    slenderGroup.position.y = -10.2;
 
-    // Chase player on XZ plane
-    tmpDir.set(
-      cameraPos.x - shadowGroup.position.x,
-      0,
-      cameraPos.z - shadowGroup.position.z
-    );
-    const dist = tmpDir.length();
+    // Player forward & back unit vectors on XZ
+    const fwdX = -Math.sin(playerYaw);
+    const fwdZ = -Math.cos(playerYaw);
+    const backX = Math.sin(playerYaw);
+    const backZ = Math.cos(playerYaw);
+
+    const relX = slenderGroup.position.x - cameraPos.x;
+    const relZ = slenderGroup.position.z - cameraPos.z;
+    const dist = Math.hypot(relX, relZ);
+    const invDist = dist > 0.001 ? 1 / dist : 1;
+    const frontDot = (relX * invDist) * fwdX + (relZ * invDist) * fwdZ;
+    const isBehindBack = frontDot <= -0.2;
+
+    // Always face the player
     if (dist > 0.001) {
-      tmpDir.divideScalar(dist);
-      shadowGroup.rotation.y = Math.atan2(tmpDir.x, tmpDir.z);
+      slenderGroup.rotation.y = Math.atan2(-relX, -relZ);
     }
 
-    if (shadowState.punchCooldown > 0) {
-      shadowState.punchCooldown -= dt;
+    if (slenderState.punchCooldown > 0) {
+      slenderState.punchCooldown -= dt;
     }
 
-    // Trigger punch when close to player
-    if (shadowState.punchTimer <= 0 && dist < 3.7 && shadowState.punchCooldown <= 0) {
-      shadowState.punchTimer = 0.44;
-      shadowState.punchSide *= -1;
-      shadowState.punchHitApplied = false;
+    // Only punch when positioned behind the player's back!
+    if (
+      slenderState.stunTimer <= 0 &&
+      slenderState.punchTimer <= 0 &&
+      isBehindBack &&
+      dist < 4.1 &&
+      slenderState.punchCooldown <= 0
+    ) {
+      slenderState.punchTimer = 0.46;
+      slenderState.punchSide *= -1;
+      slenderState.punchHitApplied = false;
     }
 
-    if (dist > 2.35 && shadowState.punchTimer <= 0) {
-      shadowGroup.position.addScaledVector(tmpDir, 5.4 * dt);
-      shadowState.walkPhase += dt * 9.0;
-    } else {
-      shadowState.walkPhase += dt * 2.5;
+    // Movement: if not behind player's back, flank around to a point behind player!
+    if (slenderState.stunTimer <= 0 && slenderState.punchTimer <= 0) {
+      if (!isBehindBack) {
+        const flankSide = (relX * fwdZ - relZ * fwdX) >= 0 ? 1 : -1;
+        const perpX = -fwdZ * flankSide;
+        const perpZ = fwdX * flankSide;
+        tmpTarget.set(
+          cameraPos.x + backX * 4.5 + perpX * 3.5,
+          -10.2,
+          cameraPos.z + backZ * 4.5 + perpZ * 3.5
+        );
+      } else {
+        tmpTarget.set(
+          cameraPos.x + backX * 2.2,
+          -10.2,
+          cameraPos.z + backZ * 2.2
+        );
+      }
+
+      tmpMove.subVectors(tmpTarget, slenderGroup.position);
+      tmpMove.y = 0;
+      const moveDist = tmpMove.length();
+      if (moveDist > 0.2) {
+        const speed = isBehindBack ? 6.4 : 8.8;
+        tmpMove.divideScalar(moveDist);
+        slenderGroup.position.addScaledVector(tmpMove, speed * dt);
+        slenderState.walkPhase += dt * (isBehindBack ? 9.5 : 13.0);
+      } else {
+        slenderState.walkPhase += dt * 3.0;
+      }
     }
 
-    // Keep inside clearing
-    const horizLen = Math.hypot(shadowGroup.position.x, shadowGroup.position.z);
+    // Clamp inside meadow
+    const horizLen = Math.hypot(slenderGroup.position.x, slenderGroup.position.z);
     if (horizLen > 35) {
       const s = 35 / horizLen;
-      shadowGroup.position.x *= s;
-      shadowGroup.position.z *= s;
+      slenderGroup.position.x *= s;
+      slenderGroup.position.z *= s;
     }
 
-    // Leg & torso walk animation
-    const stride = dist > 2.4 ? Math.sin(shadowState.walkPhase) * 0.65 : 0;
+    // Lanky stride animation
+    const stride = slenderState.stunTimer > 0 ? 0 : Math.sin(slenderState.walkPhase) * 0.62;
     leftLeg.rotation.x = stride;
     rightLeg.rotation.x = -stride;
-    shadowBody.position.y = Math.abs(Math.sin(shadowState.walkPhase)) * (dist > 2.4 ? 0.16 : 0.04);
+    slenderBody.position.y = Math.abs(Math.sin(slenderState.walkPhase)) * 0.14;
+    slenderBody.rotation.x = slenderState.stunTimer > 0 ? -0.28 : 0.14; // Stagger backward when shot!
 
-    // Punch animation (windup -> forward haymaker punch right at camera!)
-    if (shadowState.punchTimer > 0) {
-      shadowState.punchTimer -= dt;
-      const p = 1 - Math.max(0, shadowState.punchTimer) / 0.44;
-      const activeArm = shadowState.punchSide > 0 ? rightArm : leftArm;
-      const idleArm = shadowState.punchSide > 0 ? leftArm : rightArm;
+    // Long lanky punch from behind!
+    if (slenderState.punchTimer > 0) {
+      slenderState.punchTimer -= dt;
+      const p = 1 - Math.max(0, slenderState.punchTimer) / 0.46;
+      const activeArm = slenderState.punchSide > 0 ? rightArm : leftArm;
+      const idleArm = slenderState.punchSide > 0 ? leftArm : rightArm;
 
       let swingX = 0;
-      if (p < 0.35) {
-        // Wind up back
-        swingX = (p / 0.35) * 0.85;
+      if (p < 0.34) {
+        swingX = (p / 0.34) * 0.9;
       } else if (p < 0.68) {
-        // Strike forward directly toward camera eye height!
-        const s = (p - 0.35) / 0.33;
-        swingX = THREE.MathUtils.lerp(0.85, -1.48, s);
-        if (s >= 0.45 && !shadowState.punchHitApplied) {
-          shadowState.punchHitApplied = true;
-          if (dist < 4.15 && onPlayerPunched) {
-            onPlayerPunched(tmpDir);
+        const s = (p - 0.34) / 0.34;
+        swingX = THREE.MathUtils.lerp(0.9, -1.75, s);
+        if (s >= 0.45 && !slenderState.punchHitApplied) {
+          slenderState.punchHitApplied = true;
+          if (dist < 4.6 && isBehindBack && onPlayerPunched) {
+            onPlayerPunched(new THREE.Vector3(-relX * invDist, 0, -relZ * invDist));
           }
-          shadowState.punchCooldown = 1.1;
+          slenderState.punchCooldown = 1.15;
         }
       } else {
-        // Recover
         const r = (p - 0.68) / 0.32;
-        swingX = THREE.MathUtils.lerp(-1.48, 0, r);
+        swingX = THREE.MathUtils.lerp(-1.75, 0, r);
       }
-      activeArm.rotation.x = swingX;
-      activeArm.rotation.z = -shadowState.punchSide * 0.12;
-      idleArm.rotation.x = 0.25;
-      shadowBody.rotation.y = shadowState.punchSide * (p < 0.68 ? 0.28 : 0.05);
+
+      activeArm.shoulder.rotation.x = swingX;
+      activeArm.elbow.rotation.x = p < 0.68 ? -0.1 : -0.3;
+      idleArm.shoulder.rotation.x = 0.25;
+      slenderBody.rotation.y = slenderState.punchSide * (p < 0.68 ? 0.32 : 0.06);
     } else {
-      leftArm.rotation.x = -stride * 0.75;
-      rightArm.rotation.x = stride * 0.75;
-      leftArm.rotation.z = 0.12;
-      rightArm.rotation.z = -0.12;
-      shadowBody.rotation.y = 0;
+      leftArm.shoulder.rotation.x = -stride * 0.72;
+      rightArm.shoulder.rotation.x = stride * 0.72;
+      leftArm.shoulder.rotation.z = 0.1;
+      rightArm.shoulder.rotation.z = -0.1;
+      leftArm.elbow.rotation.x = -0.25;
+      rightArm.elbow.rotation.x = -0.25;
+      slenderBody.rotation.y = 0;
     }
   }
 
   return {
     root,
-    hitTargets: [shadowHitMesh, doorHitMesh],
+    hitTargets: [slenderHeadHit, slenderBodyHit, doorHitMesh],
     reset,
     scatterCrowd,
-    knockbackShadow,
-    update(dt, elapsed, mode, cameraPos, onPlayerPunched) {
+    hitSlender,
+    getSlenderStatus() {
+      return {
+        active: slenderState.active,
+        hp: slenderState.hp,
+        maxHp: slenderState.maxHp,
+        pos: slenderGroup.position,
+      };
+    },
+    update(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched) {
       updateCrowd(dt, elapsed);
-      updateShadow(dt, elapsed, mode, cameraPos, onPlayerPunched);
+      updateSlender(dt, elapsed, mode, cameraPos, playerYaw, onPlayerPunched);
     },
   };
 }

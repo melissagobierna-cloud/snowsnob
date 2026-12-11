@@ -6,9 +6,13 @@ import { VideoAttackPool } from './videoProjectiles.js';
 
 const canvas = document.getElementById('game-canvas');
 const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
 const overlayDesc = document.getElementById('overlay-desc');
+const overlaySubstory = document.getElementById('overlay-substory');
+const pickersWrap = document.getElementById('pickers-wrap');
 const statsSummary = document.getElementById('stats-summary');
 const playBtn = document.getElementById('play-btn');
+const endlessBtn = document.getElementById('endless-btn');
 const hud = document.getElementById('hud');
 const damageVignette = document.getElementById('damage-vignette');
 
@@ -28,6 +32,9 @@ const crosshair = document.getElementById('crosshair');
 const hitmarker = document.getElementById('hitmarker');
 const critCallout = document.getElementById('crit-callout');
 const waveBanner = document.getElementById('wave-banner');
+const storyToast = document.getElementById('story-toast');
+const slenderRow = document.getElementById('slender-row');
+const slenderHpBar = document.getElementById('slender-hp-bar');
 
 const sumScore = document.getElementById('sum-score');
 const sumWave = document.getElementById('sum-wave');
@@ -73,7 +80,8 @@ const initialVersion = urlParams.get('version') === 'snow' ? 'snow' : 'xp';
 const state = {
   quality: 'low',
   version: initialVersion, // 'xp' | 'snow'
-  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover'
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover' | 'victory'
+  endlessMode: false,
   score: 0,
   combo: 1,
   comboTimer: 0,
@@ -89,13 +97,18 @@ const state = {
   shotsFired: 0,
   shotsHit: 0,
   headshots: 0,
+  slendersBanished: 0,
   recoilAmount: 0,
   flashTimer: 0,
   hitFlashTimer: 0,
   hitmarkerTimer: 0,
   critTimer: 0,
   vignetteTimer: 0,
+  storyTimer: 0,
   waveTransitionTimer: 0,
+  playElapsed: 0,
+  rainbowShown: false,
+  rainbowStrength: 0,
   attackTimer: 2.2,
   trollKnockback: new THREE.Vector3(),
   trollOffset: new THREE.Vector3(),
@@ -146,22 +159,33 @@ function applyQuality(q) {
   });
 }
 
+function showStoryToast(text, duration = 4.2) {
+  if (!storyToast) return;
+  storyToast.textContent = text;
+  storyToast.classList.remove('hidden');
+  state.storyTimer = duration;
+}
+
 async function applyVersion(version, rebuildWorld = true) {
   state.version = version === 'snow' ? 'snow' : 'xp';
   const isXp = state.version === 'xp';
-  document.body.classList.toggle('xp-theme', isXp);
   if (bossName) {
-    bossName.textContent = isXp ? 'EL TROLL DE WINDOWS XP' : 'EL TROLL DEL ÁRBOL';
-  }
-  if (overlayBadge) {
-    overlayBadge.textContent = isXp
-      ? 'WINDOWS XP EDITION · BLISS 3D · OPTIMIZADO GPU'
-      : 'ESCENA ORIGINAL BLENDER · OPTIMIZADO GPU';
+    bossName.textContent = isXp ? 'EL TROLL DEL TROLOLOLO' : 'EL TROLL DEL ÁRBOL';
   }
   if (state.mode === 'menu') {
-    overlayDesc.textContent = isXp
-      ? 'Dispara al Troll en las colinas de Windows XP y destruye los videos meme que te lanza antes de que te impacten. ¡Apunta a su cara Trollface para daño crítico!'
-      : 'Dispara al Troll en el parque nevado y destruye los videos meme que te lanza antes de que te impacten. ¡Apunta a su cara Trollface para daño crítico!';
+    if (overlayBadge) {
+      overlayBadge.textContent = isXp
+        ? 'PRÓLOGO · CYBER 2006 · WINDOWS XP'
+        : 'PRÓLOGO · PARQUE NEVADO · BLANCO Y NEGRO';
+    }
+    if (overlayTitle) overlayTitle.textContent = 'SNOWSNOB';
+    overlayDesc.innerHTML = isXp
+      ? 'Año 2006, 3:14 AM. Abriste <b>trololo_crack_FINAL.exe</b> en la PC de un cyber. La casita del escritorio colapsó: los tocinos se bugean atravesando las paredes y algunos escapan por las colinas.'
+      : 'Año 2006, 3:14 AM. El parque nevado se corrompió: los tocinos atraviesan la casita bugeados y algunos escapan por la nieve.';
+    if (overlaySubstory) {
+      overlaySubstory.innerHTML =
+        'El Troll no para de girar cantando Trolololo, mientras <b>Slenderman XP</b> (brillante como brillantina) te acecha <b>siempre por la espalda</b> para darte puñetazos. Sobrevive 3 actos hasta que salga el arcoíris y cierra el sistema.';
+    }
   }
   document.querySelectorAll('.vp-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.version === state.version);
@@ -188,12 +212,20 @@ function updateHUD() {
   trollHpBar.style.width = `${trollPct}%`;
   trollHpText.textContent = `${Math.max(0, Math.ceil(state.trollHp))} / ${state.trollMaxHp}`;
 
-  waveLabel.textContent = `OLEADA ${state.wave}`;
+  waveLabel.textContent = `ACTO ${state.wave}`;
   scoreVal.textContent = state.score.toLocaleString('es-ES');
   comboVal.textContent = `x${state.combo}`;
   ammoVal.textContent = state.reloading ? '--' : state.ammo;
   reloadHint.textContent = state.reloading ? 'Recargando...' : '[R] Recargar';
   reloadHint.classList.toggle('reloading', state.reloading);
+
+  if (world && world.houseAndShadow && slenderRow && slenderHpBar) {
+    const ss = world.houseAndShadow.getSlenderStatus();
+    slenderRow.classList.toggle('hidden', !ss.active);
+    if (ss.active) {
+      slenderHpBar.style.width = `${Math.max(0, (ss.hp / ss.maxHp) * 100)}%`;
+    }
+  }
 }
 
 function removeProjectileAt(index) {
@@ -246,6 +278,7 @@ function startNewGame() {
   sound.startSong(true);
   videoPool.unlock();
   clearProjectiles();
+  state.endlessMode = false;
   state.score = 0;
   state.combo = 1;
   state.comboTimer = 0;
@@ -258,6 +291,7 @@ function startNewGame() {
   state.shotsFired = 0;
   state.shotsHit = 0;
   state.headshots = 0;
+  state.slendersBanished = 0;
   state.trollPhase = 0;
   state.trollSpin = 0;
   state.trollDancePhase = 0;
@@ -265,9 +299,15 @@ function startNewGame() {
   state.trollOffset.set(0, 0, 0);
   state.trollKnockback.set(0, 0, 0);
   state.punchShake = 0;
+  state.playElapsed = 0;
+  state.rainbowShown = false;
+  state.rainbowStrength = 0;
   state.attackTimer = 2.0;
   state.waveTransitionTimer = 0;
 
+  if (world.setRainbowVisibility) {
+    world.setRainbowVisibility(0);
+  }
   if (world.houseAndShadow) {
     world.houseAndShadow.reset();
   }
@@ -277,10 +317,20 @@ function startNewGame() {
   state.mode = 'playing';
   overlay.classList.add('hidden');
   statsSummary.classList.add('hidden');
+  endlessBtn.classList.add('hidden');
   hud.classList.remove('hidden');
   updateHUD();
+  showStoryToast('ACTO 1: Los tocinos atraviesan la casita bugeados. ¡Vigila tu espalda contra Slenderman XP!', 4.6);
 
   tryPointerLock();
+}
+
+function populateEndStats() {
+  const acc = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
+  sumScore.textContent = state.score.toLocaleString('es-ES');
+  sumWave.textContent = state.wave;
+  sumAcc.textContent = `${acc}%`;
+  sumHs.textContent = state.headshots;
 }
 
 function triggerGameOver() {
@@ -293,14 +343,44 @@ function triggerGameOver() {
   hud.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
-  overlayDesc.textContent = '¡El Troll del árbol nevado te ha derrotado! Inténtalo de nuevo y dispara directo a su cara.';
-  playBtn.textContent = 'JUGAR DE NUEVO';
+  pickersWrap.classList.remove('hidden');
+  endlessBtn.classList.add('hidden');
 
-  const acc = state.shotsFired > 0 ? Math.round((state.shotsHit / state.shotsFired) * 100) : 0;
-  sumScore.textContent = state.score.toLocaleString('es-ES');
-  sumWave.textContent = state.wave;
-  sumAcc.textContent = `${acc}%`;
-  sumHs.textContent = state.headshots;
+  if (overlayBadge) overlayBadge.textContent = 'FINAL MALO · PANTALLA DEL DESTINO';
+  if (overlayTitle) overlayTitle.textContent = 'REINICIADO';
+  overlayDesc.innerHTML =
+    'Entre gatos voladores y un puñetazo por la espalda de <b>Slenderman XP</b>, el sistema colapsó por completo.';
+  if (overlaySubstory) {
+    overlaySubstory.textContent =
+      'Tu PC se reinició en 2004 con 47 tocinos atrapados en la puerta de la casa y la canción del Troll sonando en bucle.';
+  }
+  playBtn.textContent = 'REINTENTAR HISTORIA';
+  populateEndStats();
+}
+
+function triggerVictory() {
+  state.mode = 'victory';
+  sound.stopSong();
+  clearProjectiles();
+  if (document.pointerLockElement === canvas && document.exitPointerLock) {
+    document.exitPointerLock();
+  }
+  hud.classList.add('hidden');
+  overlay.classList.remove('hidden');
+  statsSummary.classList.remove('hidden');
+  pickersWrap.classList.remove('hidden');
+  endlessBtn.classList.remove('hidden');
+
+  if (overlayBadge) overlayBadge.textContent = 'FINAL BUENO · WINDOWS XP CERRADO';
+  if (overlayTitle) overlayTitle.textContent = 'SOBREVIVISTE';
+  overlayDesc.innerHTML =
+    'Con el último disparo bajo el arcoíris del cielo, el Troll cerró la boca para siempre y <b>Slenderman XP</b> se disolvió en pura brillantina.';
+  if (overlaySubstory) {
+    overlaySubstory.textContent =
+      `La casita dejó de glitchearse (aunque los tocinos escapados siguen corriendo por el prado eternamente). Derribaste a Slenderman XP ${state.slendersBanished} veces y escapaste del cyber.`;
+  }
+  playBtn.textContent = 'REINICIAR HISTORIA';
+  populateEndStats();
 }
 
 function startReload() {
@@ -371,12 +451,18 @@ function shoot() {
     if (hits.length > 0) {
       const hit = hits[0];
       if (hit.object.userData.isShadow) {
-        world.houseAndShadow.knockbackShadow(raycaster.ray.direction);
+        const isHead = Boolean(hit.object.userData.isShadowHead);
+        const res = world.houseAndShadow.hitSlender(raycaster.ray.direction, isHead);
         state.shotsHit += 1;
-        state.score += 50 * state.combo;
-        sparkles.emitImpactBurst(hit.point, false, state.quality);
-        sound.playHit(false);
-        showHitmarker(false);
+        state.score += (res.defeated ? 250 : isHead ? 90 : 60) * state.combo;
+        sparkles.emitImpactBurst(hit.point, isHead || res.defeated, state.quality);
+        if (res.defeated) {
+          state.slendersBanished += 1;
+          sparkles.emitImpactBurst(res.worldPos, true, state.quality);
+          showStoryToast('¡SLENDERMAN XP DISUELTO EN BRILLANTINA! Volverá por tu espalda pronto...', 3.5);
+        }
+        sound.playHit(isHead || res.defeated);
+        showHitmarker(isHead || res.defeated, isHead ? '¡CRÍTICO XP!' : '¡SLENDER!');
         hitSomething = true;
       } else if (hit.object.userData.isCrowd) {
         world.houseAndShadow.scatterCrowd();
@@ -426,11 +512,12 @@ function shoot() {
   updateHUD();
 }
 
-function showHitmarker(isCrit) {
+function showHitmarker(isCrit, label = '¡HEADSHOT!') {
   hitmarker.classList.remove('hidden');
   hitmarker.classList.toggle('crit', isCrit);
   state.hitmarkerTimer = 0.14;
   if (isCrit) {
+    critCallout.textContent = label;
     critCallout.classList.remove('hidden');
     state.critTimer = 0.45;
   }
@@ -444,14 +531,26 @@ function onTrollDefeated() {
   sound.playWaveClear();
 
   state.score += 500 * state.wave;
+
+  if (state.wave === 3 && !state.endlessMode) {
+    triggerVictory();
+    return;
+  }
+
   state.wave += 1;
   state.trollMaxHp = 120 + (state.wave - 1) * 55;
   state.trollHp = state.trollMaxHp;
   state.playerHp = Math.min(100, state.playerHp + 25);
   state.waveTransitionTimer = 1.65;
 
-  waveBanner.textContent = `OLEADA ${state.wave}`;
+  waveBanner.textContent = state.wave === 3 ? 'ACTO FINAL' : `ACTO ${state.wave}`;
   waveBanner.classList.remove('hidden');
+
+  if (state.wave === 2) {
+    showStoryToast('ACTO 2: Algunos tocinos escaparon al prado. Slenderman XP te busca por la espalda.', 4.5);
+  } else if (state.wave === 3) {
+    showStoryToast('ACTO FINAL: ¡El cielo se abre con el arcoíris! Derrota al Troll para cerrar Windows XP.', 4.8);
+  }
   updateHUD();
 }
 
@@ -535,6 +634,27 @@ function setupInput() {
     }
   });
 
+  if (endlessBtn) {
+    endlessBtn.addEventListener('click', () => {
+      state.endlessMode = true;
+      state.wave = 4;
+      state.trollMaxHp = 120 + (state.wave - 1) * 55;
+      state.trollHp = state.trollMaxHp;
+      state.playerHp = 100;
+      state.mode = 'playing';
+      endlessBtn.classList.add('hidden');
+      overlay.classList.add('hidden');
+      statsSummary.classList.add('hidden');
+      hud.classList.remove('hidden');
+      sound.unlock();
+      sound.startSong(false);
+      videoPool.unlock();
+      updateHUD();
+      showStoryToast('MODO INFINITO: El cielo XP sigue abierto con el arcoíris.', 3.8);
+      tryPointerLock();
+    });
+  }
+
   gpuBtn.addEventListener('click', () => {
     const order = ['low', 'medium', 'high'];
     const next = order[(order.indexOf(state.quality) + 1) % order.length];
@@ -572,7 +692,11 @@ function pauseGame() {
   videoPool.pauseAll();
   overlay.classList.remove('hidden');
   statsSummary.classList.add('hidden');
-  overlayDesc.textContent = 'Juego en pausa. Pulsa continuar para seguir disparando brillos rosas al Troll.';
+  endlessBtn.classList.add('hidden');
+  if (overlayBadge) overlayBadge.textContent = 'PAUSA · WINDOWS XP EN SUSPENSIÓN';
+  if (overlayTitle) overlayTitle.textContent = 'PAUSA';
+  overlayDesc.textContent = 'El Troll sigue girando y los tocinos siguen bugeados en la casa.';
+  if (overlaySubstory) overlaySubstory.textContent = 'Pulsa CONTINUAR para seguir defendiéndote de Slenderman XP.';
   playBtn.textContent = 'CONTINUAR';
 }
 
@@ -697,6 +821,21 @@ function animate(now) {
     state.waveTransitionTimer -= dt;
     if (state.waveTransitionTimer <= 0) waveBanner.classList.add('hidden');
   }
+  if (state.storyTimer > 0) {
+    state.storyTimer -= dt;
+    if (state.storyTimer <= 0 && storyToast) storyToast.classList.add('hidden');
+  }
+  if (state.mode === 'playing') {
+    state.playElapsed += dt;
+    if (!state.rainbowShown && (state.playElapsed >= 12 || state.wave >= 2)) {
+      state.rainbowShown = true;
+      showStoryToast('✨ UN ARCOÍRIS APARECIÓ EN EL CIELO DE WINDOWS XP ✨', 4.5);
+    }
+    if (state.rainbowShown && state.rainbowStrength < 1) {
+      state.rainbowStrength = Math.min(1, state.rainbowStrength + dt * 0.28);
+      if (world.setRainbowVisibility) world.setRainbowVisibility(state.rainbowStrength);
+    }
+  }
 
   // First-person hand + gun recoil & sway
   state.recoilAmount = Math.max(0, state.recoilAmount - dt * 6.5);
@@ -813,9 +952,9 @@ function animate(now) {
     }
   }
 
-  // Update 3D House bugged Bacon Hair crowd + Windows XP Shadow Fighter
+  // Update 3D House bugged Bacon Hair crowd + Windows XP Slenderman (attacks from behind!)
   if (world.houseAndShadow) {
-    world.houseAndShadow.update(dt, elapsed, state.mode, camera.position, (punchDir) => {
+    world.houseAndShadow.update(dt, elapsed, state.mode, camera.position, state.yaw, (punchDir) => {
       if (state.mode !== 'playing') return;
       state.playerHp -= 10;
       state.combo = 1;
@@ -830,11 +969,19 @@ function animate(now) {
       }
       damageVignette.classList.remove('hidden');
       sound.playPunch();
+      showStoryToast('¡SLENDERMAN XP TE GOLPEÓ POR LA ESPALDA!', 2.0);
       updateHUD();
       if (state.playerHp <= 0) {
         triggerGameOver();
       }
     });
+    if (state.mode === 'playing' && slenderRow && slenderHpBar) {
+      const ss = world.houseAndShadow.getSlenderStatus();
+      slenderRow.classList.toggle('hidden', !ss.active);
+      if (ss.active) {
+        slenderHpBar.style.width = `${Math.max(0, (ss.hp / ss.maxHp) * 100)}%`;
+      }
+    }
   }
 
   // Update animated background (Windows XP 360° Bliss or classic clouds)
