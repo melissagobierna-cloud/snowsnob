@@ -238,6 +238,37 @@ export class SoundEngine {
     osc.stop(t + 0.25);
   }
 
+  playPunch() {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Punch impact slap noise
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(850, t);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.55, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      src.connect(filter).connect(gain).connect(this.ctx.destination);
+      src.start(t);
+    }
+
+    // Heavy body thud
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(36, t + 0.18);
+    g.gain.setValueAtTime(0.45, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.21);
+  }
+
   playWaveClear() {
     if (this.muted || !this.ctx) return;
     const t = this.ctx.currentTime;

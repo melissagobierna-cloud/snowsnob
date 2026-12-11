@@ -103,6 +103,7 @@ const state = {
   trollSpin: 0,
   trollDancePhase: 0,
   trollMouth: 0,
+  punchShake: 0,
   walkBobPhase: 0,
   yaw: 0,
   pitch: 0,
@@ -263,9 +264,13 @@ function startNewGame() {
   state.trollMouth = 0;
   state.trollOffset.set(0, 0, 0);
   state.trollKnockback.set(0, 0, 0);
+  state.punchShake = 0;
   state.attackTimer = 2.0;
   state.waveTransitionTimer = 0;
 
+  if (world.houseAndShadow) {
+    world.houseAndShadow.reset();
+  }
   world.trollRoot.position.copy(world.trollPivot);
   aimCameraAtTroll();
 
@@ -357,33 +362,54 @@ function shoot() {
     }
   }
 
-  // 2. Check Troll hit
-  if (!hitSomething && state.waveTransitionTimer <= 0) {
-    const hits = raycaster.intersectObjects(world.hitTargets, false);
+  // 2. Check closest hit across Shadow Fighter, Doorway Crowd, and Troll
+  if (!hitSomething) {
+    const allTargets = world.houseAndShadow
+      ? [...world.houseAndShadow.hitTargets, ...world.hitTargets]
+      : world.hitTargets;
+    const hits = raycaster.intersectObjects(allTargets, false);
     if (hits.length > 0) {
       const hit = hits[0];
-      const isHead = Boolean(hit.object.userData.isHead);
-      const dmg = isHead ? 36 : 18;
+      if (hit.object.userData.isShadow) {
+        world.houseAndShadow.knockbackShadow(raycaster.ray.direction);
+        state.shotsHit += 1;
+        state.score += 50 * state.combo;
+        sparkles.emitImpactBurst(hit.point, false, state.quality);
+        sound.playHit(false);
+        showHitmarker(false);
+        hitSomething = true;
+      } else if (hit.object.userData.isCrowd) {
+        world.houseAndShadow.scatterCrowd();
+        state.shotsHit += 1;
+        state.score += 25 * state.combo;
+        sparkles.emitImpactBurst(hit.point, false, state.quality);
+        sound.playHit(false);
+        showHitmarker(false);
+        hitSomething = true;
+      } else if (state.waveTransitionTimer <= 0) {
+        const isHead = Boolean(hit.object.userData.isHead);
+        const dmg = isHead ? 36 : 18;
 
-      state.trollHp -= dmg;
-      state.shotsHit += 1;
-      if (isHead) state.headshots += 1;
-      state.score += (isHead ? 150 : 75) * state.combo;
-      state.combo = Math.min(8, state.combo + 1);
-      state.comboTimer = 2.6;
-      state.hitFlashTimer = 0.1;
+        state.trollHp -= dmg;
+        state.shotsHit += 1;
+        if (isHead) state.headshots += 1;
+        state.score += (isHead ? 150 : 75) * state.combo;
+        state.combo = Math.min(8, state.combo + 1);
+        state.comboTimer = 2.6;
+        state.hitFlashTimer = 0.1;
 
-      // Slight knockback away from shot
-      state.trollKnockback.addScaledVector(raycaster.ray.direction, isHead ? 1.5 : 0.85);
+        // Slight knockback away from shot
+        state.trollKnockback.addScaledVector(raycaster.ray.direction, isHead ? 1.5 : 0.85);
 
-      sparkles.emitImpactBurst(hit.point, isHead, state.quality);
-      sound.playHit(isHead);
-      showHitmarker(isHead);
+        sparkles.emitImpactBurst(hit.point, isHead, state.quality);
+        sound.playHit(isHead);
+        showHitmarker(isHead);
 
-      if (state.trollHp <= 0) {
-        onTrollDefeated();
+        if (state.trollHp <= 0) {
+          onTrollDefeated();
+        }
+        hitSomething = true;
       }
-      hitSomething = true;
     }
   }
 
@@ -598,8 +624,13 @@ function animate(now) {
     );
     camera.lookAt(0, 3.6, 0);
   } else if (state.mode === 'playing') {
-    // Player movement (WASD / Arrows)
-    camera.rotation.set(state.pitch, state.yaw, 0, 'YXZ');
+    // Player movement (WASD / Arrows) + camera punch jolt
+    if (state.punchShake > 0) {
+      state.punchShake = Math.max(0, state.punchShake - dt * 4.5);
+    }
+    const shakeX = state.punchShake > 0 ? Math.sin(elapsed * 55) * 0.08 * state.punchShake : 0;
+    const shakeY = state.punchShake > 0 ? Math.cos(elapsed * 48) * 0.06 * state.punchShake : 0;
+    camera.rotation.set(state.pitch + shakeY, state.yaw + shakeX, shakeX * 0.6, 'YXZ');
 
     let moveX = 0;
     let moveZ = 0;
@@ -780,6 +811,30 @@ function animate(now) {
     if (p.life <= 0) {
       removeProjectileAt(i);
     }
+  }
+
+  // Update 3D House bugged Bacon Hair crowd + Windows XP Shadow Fighter
+  if (world.houseAndShadow) {
+    world.houseAndShadow.update(dt, elapsed, state.mode, camera.position, (punchDir) => {
+      if (state.mode !== 'playing') return;
+      state.playerHp -= 10;
+      state.combo = 1;
+      state.vignetteTimer = 0.28;
+      state.punchShake = 1.0;
+      camera.position.addScaledVector(punchDir, 1.35);
+      const pLen = Math.hypot(camera.position.x, camera.position.z);
+      if (pLen > 34) {
+        const s = 34 / pLen;
+        camera.position.x *= s;
+        camera.position.z *= s;
+      }
+      damageVignette.classList.remove('hidden');
+      sound.playPunch();
+      updateHUD();
+      if (state.playerHp <= 0) {
+        triggerGameOver();
+      }
+    });
   }
 
   // Update animated background (Windows XP 360° Bliss or classic clouds)

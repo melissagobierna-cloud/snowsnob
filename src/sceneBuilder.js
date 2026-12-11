@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWindowsXpBackground } from './windowsXpBg.js';
+import { buildHouseAndShadow } from './houseAndShadow.js';
 
 function makeQuadFromBounds(bounds, segX = 1, segY = 1) {
   const w = bounds.maxX - bounds.minX;
@@ -122,13 +123,15 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
       );
     });
 
-  const [shotgunTex, trollTex, brilloTex, lightRayTex, handGunTex] =
+  const [shotgunTex, trollTex, brilloTex, lightRayTex, handGunTex, blissTex, baconTex] =
     await Promise.all([
       loadTex('shotgun.png'),
       loadTex('trollface.png'),
       loadTex('brillo.png'),
       loadTex('light_ray.png'),
       loadTex('hand_gun.png'),
+      loadTex('xp_bliss_360.jpg', true),
+      loadTex('bacon_hair.png'),
     ]);
 
   // 1. Reconstruct Troll Rig from Empty.005..Empty.009 + Empty.013..Empty.016
@@ -244,14 +247,11 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
   // Background manager (supports live switching between 'xp' and classic 'snow')
   let bgState = null;
   let bgDisposables = [];
-  let cachedBlissTex = null;
+  let cachedBlissTex = blissTex;
   let cachedClassicTextures = null;
   let activeSwitchToken = 0;
 
   async function buildXpBackground(disposables) {
-    if (!cachedBlissTex) {
-      cachedBlissTex = await loadTex('xp_bliss_360.jpg', true);
-    }
     return buildWindowsXpBackground(scene, disposables, cachedBlissTex);
   }
 
@@ -402,6 +402,10 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
 
   scene.add(trollRoot);
 
+  // 3b. 3D House with bugged Roblox Bacon Hair crowd + Windows XP 3D Shadow Fighter
+  const chaosDisposables = [];
+  const houseAndShadow = buildHouseAndShadow(scene, chaosDisposables, { baconTex, blissTex });
+
   // 4. First-Person Hand + Gun attached to Camera
   const weaponGroup = new THREE.Group();
   const aspect = 1024 / 863;
@@ -455,6 +459,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
     trollMaterials,
     trollHeadMat,
     hitTargets: [headHitMesh, bodyHitMesh, ...trollHeadParts, ...trollBodyParts],
+    houseAndShadow,
     brilloMesh,
     brilloImage: brilloTex.image,
     lightRays,
