@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildSnowsnobScene } from './sceneBuilder.js?v=8';
-import { PinkSparkleSystem } from './sparkles.js?v=8';
-import { SoundEngine } from './audio.js?v=8';
-import { VideoAttackPool } from './videoProjectiles.js?v=8';
+import { buildSnowsnobScene } from './sceneBuilder.js?v=9';
+import { PinkSparkleSystem } from './sparkles.js?v=9';
+import { SoundEngine } from './audio.js?v=9';
+import { VideoAttackPool } from './videoProjectiles.js?v=9';
 
 const canvas = document.getElementById('game-canvas');
 const overlay = document.getElementById('overlay');
@@ -14,6 +14,8 @@ const hud = document.getElementById('hud');
 const damageVignette = document.getElementById('damage-vignette');
 const screamerOverlay = document.getElementById('screamer-overlay');
 const cinemaBars = document.getElementById('cinema-bars');
+const controlsToggleBtn = document.getElementById('controls-toggle-btn');
+const controlsPanel = document.getElementById('controls-panel');
 
 const playerHpBar = document.getElementById('player-hp-bar');
 const playerHpText = document.getElementById('player-hp-text');
@@ -97,6 +99,7 @@ const state = {
   rainbowStrength: 0,
   roundExplodeTimer: 0,
   finaleStartAngle: 0,
+  finaleBurstTriggered: false,
   deathTimer: 0,
   attackTimer: 1.3,
   trollKnockback: new THREE.Vector3(),
@@ -230,6 +233,14 @@ function tryPointerLock() {
   }
 }
 
+function syncFloatingPauseButton() {
+  if (!pauseBtn) return;
+  const isTouch =
+    document.body.classList.contains('touch-active') ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  pauseBtn.classList.toggle('hidden', !(state.mode === 'playing' && isTouch));
+}
+
 function startNewGame() {
   sound.unlock();
   sound.startSong(true);
@@ -276,13 +287,19 @@ function startNewGame() {
   if (world.houseAndShadow) {
     world.houseAndShadow.reset();
   }
+  if (world.weaponGroup) {
+    world.weaponGroup.visible = true;
+  }
   aimCameraAtTroll();
 
   state.mode = 'playing';
   if (cinemaBars) cinemaBars.classList.add('hidden');
+  if (controlsPanel) controlsPanel.classList.add('hidden');
+  if (controlsToggleBtn) controlsToggleBtn.textContent = 'CÓMO JUGAR';
   overlay.classList.add('hidden');
   statsSummary.classList.add('hidden');
   hud.classList.remove('hidden');
+  syncFloatingPauseButton();
   updateHUD();
 
   tryPointerLock();
@@ -301,6 +318,8 @@ function triggerDeathSequence() {
   }
   hud.classList.add('hidden');
   if (cinemaBars) cinemaBars.classList.add('hidden');
+  if (world && world.weaponGroup) world.weaponGroup.visible = true;
+  syncFloatingPauseButton();
   damageVignette.classList.remove('hidden');
   sound.playExplosion();
 }
@@ -320,6 +339,7 @@ function triggerGameOver() {
   state.touchMoveZ = 0;
   if (screamerOverlay) screamerOverlay.classList.add('hidden');
   if (cinemaBars) cinemaBars.classList.add('hidden');
+  syncFloatingPauseButton();
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
@@ -342,8 +362,10 @@ function triggerVictory() {
   }
   if (world.resetExplosion) world.resetExplosion();
   if (world.houseAndShadow) world.houseAndShadow.reset();
+  if (world.weaponGroup) world.weaponGroup.visible = true;
   hud.classList.add('hidden');
   if (cinemaBars) cinemaBars.classList.add('hidden');
+  syncFloatingPauseButton();
   damageVignette.classList.add('hidden');
   overlay.classList.remove('hidden');
   statsSummary.classList.remove('hidden');
@@ -515,13 +537,17 @@ function onTrollDefeated() {
 
   if (state.wave >= MAX_LEVELS) {
     state.mode = 'finale_cinematic';
-    state.finaleStartAngle = Math.atan2(camera.position.z, camera.position.x);
+    const tp = world.trollRoot.position;
+    state.finaleStartAngle = Math.atan2(camera.position.z - tp.z, camera.position.x - tp.x);
+    state.finaleBurstTriggered = false;
     sound.stopSong();
     sound.playHellFinale();
     if (document.pointerLockElement === canvas && document.exitPointerLock) {
       document.exitPointerLock();
     }
+    if (world.weaponGroup) world.weaponGroup.visible = false;
     hud.classList.add('hidden');
+    syncFloatingPauseButton();
     damageVignette.classList.add('hidden');
     if (cinemaBars) cinemaBars.classList.remove('hidden');
     return;
@@ -655,6 +681,13 @@ function setupInput() {
   if (pauseBtn) {
     pauseBtn.addEventListener('click', () => {
       if (state.mode === 'playing') pauseGame();
+    });
+  }
+
+  if (controlsToggleBtn && controlsPanel) {
+    controlsToggleBtn.addEventListener('click', () => {
+      const hidden = controlsPanel.classList.toggle('hidden');
+      controlsToggleBtn.textContent = hidden ? 'CÓMO JUGAR' : 'OCULTAR CONTROLES';
     });
   }
 
@@ -849,6 +882,7 @@ function pauseGame() {
   state.firingHeld = false;
   sound.pauseSong();
   videoPool.pauseAll();
+  syncFloatingPauseButton();
   overlay.classList.remove('hidden');
   statsSummary.classList.add('hidden');
   if (overlayTitle) overlayTitle.textContent = 'PAUSA';
@@ -862,8 +896,11 @@ function resumeGame() {
   sound.resumeSong();
   videoPool.unlock();
   videoPool.resumeActive();
+  if (controlsPanel) controlsPanel.classList.add('hidden');
+  if (controlsToggleBtn) controlsToggleBtn.textContent = 'CÓMO JUGAR';
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
+  syncFloatingPauseButton();
   tryPointerLock();
 }
 
@@ -925,47 +962,80 @@ function animate(now) {
 
   if (state.mode === 'finale_cinematic') {
     state.roundExplodeTimer += dt;
-    const totalDur = 5.2;
-    const progress = Math.min(1, state.roundExplodeTimer / 1.65);
-    const hellRaw = Math.max(0, Math.min(1, (state.roundExplodeTimer - 0.5) / 2.2));
-    const hellStrength = hellRaw * hellRaw * (3 - 2 * hellRaw);
+    const totalDur = 5.5;
+    const detonateAt = 1.25;
+    const tC = state.roundExplodeTimer;
+    const trollPos = world.trollRoot.position;
 
-    // Sweeping panoramic orbit rising over the burning hellscape
-    const tOrbit = state.roundExplodeTimer / totalDur;
-    const orbitAngle = state.finaleStartAngle + tOrbit * Math.PI * 1.15;
-    const radius = 14 + tOrbit * 14;
-    const camY = -0.6 + Math.sin(Math.min(1, tOrbit * 1.15) * (Math.PI * 0.5)) * 5.2;
-    const shakeAmp = Math.max(0.02, (1 - tOrbit * 0.7) * 0.14);
+    if (tC < detonateAt) {
+      // Phase 1: Camera locks directly onto the Troll as it bloats & corrupts with blood-crimson hell light
+      const corrupt = Math.min(1, tC / detonateAt);
+      if (world.setTrollCorruption) {
+        world.setTrollCorruption(corrupt, elapsed);
+      }
+      const radius = THREE.MathUtils.lerp(13.0, 8.8, corrupt);
+      const camAngle = state.finaleStartAngle + corrupt * 0.28;
+      const shake = corrupt * 0.12;
 
-    camera.position.set(
-      Math.cos(orbitAngle) * radius + Math.sin(elapsed * 42) * shakeAmp,
-      camY + Math.cos(elapsed * 38) * shakeAmp,
-      Math.sin(orbitAngle) * radius + Math.cos(elapsed * 47) * shakeAmp
-    );
-    camera.lookAt(0, -1.6 + hellStrength * 1.4, 0);
-
-    world.explodeStep(dt, progress, hellStrength);
-    if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
-
-    // Hellfire explosions tearing across the Troll, meadow, house, and horizon
-    sparkles.emitFireExplosion(
-      tmpVecA.copy(world.trollRoot.position).add(new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 16)),
-      state.quality
-    );
-    sparkles.emitFireExplosion(
-      tmpVecA.set((Math.random() - 0.5) * 44, -6.5 + Math.random() * 14, (Math.random() - 0.5) * 44),
-      state.quality
-    );
-    if (hellStrength > 0.25) {
-      sparkles.emitFireExplosion(
-        tmpVecA.set(Math.cos(Math.random() * Math.PI * 2) * (18 + Math.random() * 18), -3 + Math.random() * 16, Math.sin(Math.random() * Math.PI * 2) * (18 + Math.random() * 18)),
-        state.quality
+      camera.position.set(
+        trollPos.x + Math.cos(camAngle) * radius + Math.sin(elapsed * 52) * shake,
+        trollPos.y + 0.6 + Math.cos(elapsed * 44) * shake,
+        trollPos.z + Math.sin(camAngle) * radius + Math.cos(elapsed * 49) * shake
       );
+      camera.lookAt(trollPos.x, trollPos.y + 1.1, trollPos.z);
+
+      // Subtle pre-quake darken before detonation
+      world.explodeStep(dt, corrupt * 0.25, corrupt * 0.22, 0.0);
+    } else {
+      // Phase 2: Troll detonates right in front of the camera while the world plunges into Hell
+      if (!state.finaleBurstTriggered) {
+        state.finaleBurstTriggered = true;
+        sound.playExplosion();
+        sparkles.emitHellExplosion(tmpVecA.copy(trollPos).add(new THREE.Vector3(0, 1.4, 0)), state.quality);
+      }
+
+      const after = tC - detonateAt;
+      const afterDur = totalDur - detonateAt;
+      const progress = Math.min(1, after / 1.4);
+      const hellRaw = Math.min(1, 0.22 + (after / 1.8) * 0.78);
+      const hellStrength = hellRaw * hellRaw * (3 - 2 * hellRaw);
+      const tOrbit = after / afterDur;
+
+      const orbitAngle = state.finaleStartAngle + 0.28 + tOrbit * Math.PI * 1.1;
+      const radius = 9.0 + tOrbit * 13.5;
+      const camY = trollPos.y + 0.8 + Math.sin(Math.min(1, tOrbit * 1.1) * (Math.PI * 0.5)) * 4.2;
+      const shakeAmp = Math.max(0.025, (1 - tOrbit * 0.72) * 0.22);
+
+      camera.position.set(
+        trollPos.x + Math.cos(orbitAngle) * radius + Math.sin(elapsed * 46) * shakeAmp,
+        camY + Math.cos(elapsed * 40) * shakeAmp,
+        trollPos.z + Math.sin(orbitAngle) * radius + Math.cos(elapsed * 43) * shakeAmp
+      );
+      camera.lookAt(trollPos.x, trollPos.y + 1.0, trollPos.z);
+
+      // Keep Troll pieces visibly exploding apart around its center while world becomes Hell
+      world.explodeStep(dt, progress, hellStrength, 0.36);
+      if (world.houseAndShadow) world.houseAndShadow.explodeStep(dt);
+
+      // Dark ash & blood-crimson underworld bursts erupting directly from the exploding Troll
+      if (Math.random() < 0.75) {
+        sparkles.emitHellExplosion(
+          tmpVecA.copy(trollPos).add(new THREE.Vector3((Math.random() - 0.5) * 8, Math.random() * 5, (Math.random() - 0.5) * 8)),
+          state.quality
+        );
+      }
+      if (hellStrength > 0.35 && Math.random() < 0.55) {
+        sparkles.emitHellExplosion(
+          tmpVecA.set((Math.random() - 0.5) * 34, -4 + Math.random() * 10, (Math.random() - 0.5) * 34),
+          state.quality
+        );
+      }
     }
+
     sparkles.update(dt);
     renderer.render(scene, camera);
 
-    if (state.roundExplodeTimer >= totalDur) {
+    if (tC >= totalDur) {
       if (cinemaBars) cinemaBars.classList.add('hidden');
       triggerVictory();
     }

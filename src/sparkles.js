@@ -381,6 +381,39 @@ export class PinkSparkleSystem {
     }
   }
 
+  emitHellExplosion(point, quality = 'low') {
+    const count = quality === 'low' ? 24 : 38;
+    for (let i = 0; i < count; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 5.5 + Math.random() * 19.0;
+
+      const vx = Math.sin(phi) * Math.cos(theta) * speed;
+      const vy = Math.abs(Math.cos(phi)) * speed * 0.85 + 2.5;
+      const vz = Math.sin(phi) * Math.sin(theta) * speed;
+
+      const cell = i % 3 === 0 ? 1 : 0;
+      const size = 0.95 + Math.random() * 1.65;
+      const life = 0.55 + Math.random() * 0.65;
+
+      // Apocalyptic Hell palette: blood-crimson, dark ruby, ash-white flash core
+      const shade = Math.random();
+      const r = shade < 0.2 ? 0.25 : 0.95;
+      const g = shade > 0.85 ? 0.35 : 0.03;
+      const b = shade > 0.85 ? 0.42 : 0.08;
+
+      this._spawn(
+        point.x + (Math.random() - 0.5) * 3.6,
+        point.y + (Math.random() - 0.5) * 2.4,
+        point.z + (Math.random() - 0.5) * 3.6,
+        vx, vy, vz,
+        size, life, cell, r, g, b,
+        1.4,
+        1.8
+      );
+    }
+  }
+
   emitAmbientSnowAndPink(playerPos, treeCenter, dt, quality = 'low') {
     this.ambientTimer += dt;
     const interval = quality === 'low' ? 0.09 : 0.055;

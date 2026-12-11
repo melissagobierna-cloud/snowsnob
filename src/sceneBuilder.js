@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildWindowsXpBackground } from './windowsXpBg.js?v=8';
-import { buildHouseAndShadow } from './houseAndShadow.js?v=8';
+import { buildWindowsXpBackground } from './windowsXpBg.js?v=9';
+import { buildHouseAndShadow } from './houseAndShadow.js?v=9';
 
 function makeQuadFromBounds(bounds, segX = 1, segY = 1) {
   const w = bounds.maxX - bounds.minX;
@@ -486,14 +486,22 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
         bgState.setRainbowVisibility(strength);
       }
     },
-    explodeStep(dt, progress = 1.0, hellStrength = 0.0) {
+    setTrollCorruption(amount, elapsed = 0) {
+      const a = THREE.MathUtils.clamp(amount, 0, 1);
+      const swell = 1 + a * 0.34 + Math.sin(elapsed * 54) * a * 0.06;
+      trollAnchor.scale.setScalar(swell);
+      for (const mat of trollMaterials) {
+        mat.color.setHex(0xffffff).lerp(new THREE.Color(0xff1228), a * 0.9);
+      }
+    },
+    explodeStep(dt, progress = 1.0, hellStrength = 0.0, trollVelScale = 1.0) {
       if (bgState && typeof bgState.stepDestruction === 'function') {
         bgState.stepDestruction(progress, dt, hellStrength);
       } else if (bgState && bgState.group) {
         bgState.group.rotation.y += dt * 4.5;
       }
       for (const part of [...trollHeadParts, ...trollBodyParts]) {
-        part.position.addScaledVector(part.userData.explodeVel, dt);
+        part.position.addScaledVector(part.userData.explodeVel, dt * trollVelScale);
         part.rotation.x += part.userData.explodeSpin.x * dt;
         part.rotation.y += part.userData.explodeSpin.y * dt;
         part.rotation.z += part.userData.explodeSpin.z * dt;
@@ -505,6 +513,10 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
       } else if (bgState && bgState.group) {
         bgState.group.rotation.set(0, 0, 0);
         bgState.group.scale.set(1, 1, 1);
+      }
+      trollAnchor.scale.setScalar(1);
+      for (const mat of trollMaterials) {
+        mat.color.setHex(0xffffff);
       }
       for (const part of [...trollHeadParts, ...trollBodyParts]) {
         part.position.copy(part.userData.basePos);

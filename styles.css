@@ -14,9 +14,9 @@ html, body {
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #f4f4f5;
+  background: #ffffff;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color: #111111;
+  color: #ffffff;
 }
 
 #game-canvas {
@@ -32,13 +32,49 @@ html, body {
   display: none !important;
 }
 
-/* Bright White-Silver Damage Vignette */
+/* Floating Sound & Mobile Pause Buttons */
+.floating-controls {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.floating-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(16px) brightness(0.92);
+  -webkit-backdrop-filter: blur(16px) brightness(0.92);
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 6px 20px rgba(255, 255, 255, 0.16);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.floating-btn:hover {
+  transform: scale(1.06);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.24));
+}
+
+/* Bright White Damage Vignette */
 .vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle, transparent 48%, rgba(255, 255, 255, 0.72) 100%);
-  box-shadow: inset 0 0 70px rgba(212, 212, 216, 0.85);
+  background: radial-gradient(circle, transparent 48%, rgba(255, 255, 255, 0.76) 100%);
+  box-shadow: inset 0 0 70px rgba(255, 255, 255, 0.88);
   z-index: 8;
 }
 
@@ -82,7 +118,7 @@ html, body {
   100% { transform: scale(1.78) translate(-18px, 14px) rotate(-6deg); }
 }
 
-/* Cinematic Letterbox Bars */
+/* Cinematic Letterbox Bars (Translucent White Frosted Glass) */
 .cinema-bars {
   position: fixed;
   inset: 0;
@@ -94,14 +130,25 @@ html, body {
   position: absolute;
   left: 0;
   right: 0;
-  height: 11vh;
-  background: #000000;
+  height: 10vh;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: rgba(255, 255, 255, 0.65);
+  border-style: solid;
+  border-width: 0;
   transition: transform 0.55s ease-out;
 }
-.cinema-top { top: 0; }
-.cinema-bottom { bottom: 0; }
+.cinema-top {
+  top: 0;
+  border-bottom-width: 1px;
+}
+.cinema-bottom {
+  bottom: 0;
+  border-top-width: 1px;
+}
 
-/* HUD (Liquid Transparent White Glass) */
+/* HUD (Minimalist All-White Liquid Transparent Glass) */
 .hud {
   position: fixed;
   inset: 0;
@@ -111,38 +158,43 @@ html, body {
 
 .hud-top-bar {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  left: max(10px, env(safe-area-inset-left));
-  right: max(10px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(68px, calc(64px + env(safe-area-inset-right)));
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
 }
 
+.hud-top-spacer {
+  width: 8px;
+  flex: 0 0 8px;
+}
+
 .hud-panel {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.34), rgba(240, 244, 248, 0.18));
-  backdrop-filter: blur(14px) saturate(1.35);
-  -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  border: 1.5px solid rgba(255, 255, 255, 0.68);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1));
+  backdrop-filter: blur(16px) brightness(0.92);
+  -webkit-backdrop-filter: blur(16px) brightness(0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
   border-radius: 14px;
-  padding: 9px 13px;
-  color: #090d16;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.65);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.78), 0 8px 24px rgba(0, 0, 0, 0.14);
+  padding: 8px 13px;
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 8px 24px rgba(255, 255, 255, 0.12);
 }
 
 .hud-top-left {
-  min-width: 170px;
+  min-width: 162px;
   flex: 0 0 auto;
 }
 
 .brand-mini {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 900;
-  letter-spacing: 0.1em;
-  color: #111111;
+  letter-spacing: 0.12em;
+  color: #ffffff;
   margin-bottom: 5px;
 }
 
@@ -157,7 +209,7 @@ html, body {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #52525b;
+  color: rgba(255, 255, 255, 0.86);
 }
 
 .val {
@@ -165,13 +217,13 @@ html, body {
   font-weight: 900;
   min-width: 26px;
   text-align: right;
-  color: #111111;
+  color: #ffffff;
 }
 
 .bar-track {
   flex: 1;
   height: 9px;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 999px;
   overflow: hidden;
@@ -181,7 +233,8 @@ html, body {
   height: 100%;
   transition: width 0.12s ease-out;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(24, 24, 27, 0.85), rgba(63, 63, 70, 0.78));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.78));
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
 }
 
 .stat-grid {
@@ -189,13 +242,13 @@ html, body {
   justify-content: space-between;
   gap: 10px;
   font-size: 12.5px;
-  color: #111111;
+  color: #ffffff;
 }
 
 /* Boss bar */
 .hud-top-center {
-  flex: 1 1 260px;
-  max-width: 440px;
+  flex: 1 1 250px;
+  max-width: 420px;
   min-width: 0;
 }
 
@@ -208,9 +261,9 @@ html, body {
 }
 
 .wave-badge {
-  background: rgba(255, 255, 255, 0.45);
-  color: #090d16;
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.82);
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 10.5px;
@@ -222,15 +275,15 @@ html, body {
 .boss-title {
   font-size: 12px;
   font-weight: 900;
-  letter-spacing: 0.06em;
-  color: #111111;
+  letter-spacing: 0.08em;
+  color: #ffffff;
   white-space: nowrap;
 }
 
 .boss-hp-num {
   font-size: 11.5px;
   font-weight: 800;
-  color: #3f3f46;
+  color: rgba(255, 255, 255, 0.92);
   white-space: nowrap;
 }
 
@@ -249,81 +302,39 @@ html, body {
   height: 6px;
 }
 
-/* Top Right */
-.hud-top-right {
-  flex: 0 1 215px;
-  pointer-events: auto;
-  text-align: right;
-}
-
-.perf-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.mini-btn {
-  background: rgba(255, 255, 255, 0.42);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #090d16;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.mini-btn:hover {
-  background: rgba(255, 255, 255, 0.65);
-}
-
-.mobile-only {
-  display: none;
-}
-
-.controls-mini {
-  font-size: 10px;
-  font-weight: 600;
-  color: #3f3f46;
-}
-
-/* Bottom Right: Ammo */
+/* Bottom Right: Minimal Ammo */
 .hud-bottom-right {
   position: absolute;
   bottom: max(16px, env(safe-area-inset-bottom));
   right: max(16px, env(safe-area-inset-right));
   text-align: right;
-  min-width: 112px;
+  min-width: 96px;
 }
 
 .ammo-display {
-  font-size: 26px;
+  font-size: 25px;
   font-weight: 900;
   line-height: 1;
 }
 
 .ammo-cur {
-  color: #111111;
+  color: #ffffff;
 }
 
 .ammo-sep, .ammo-max {
-  font-size: 17px;
-  color: #71717a;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .reload-hint {
-  margin-top: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #3f3f46;
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .reload-hint.reloading {
-  color: #111111;
+  color: #ffffff;
   text-decoration: underline;
 }
 
@@ -350,11 +361,11 @@ html, body {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 6px 20px rgba(0, 0, 0, 0.16);
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px) brightness(0.92);
+  -webkit-backdrop-filter: blur(10px) brightness(0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7), 0 6px 20px rgba(255, 255, 255, 0.14);
 }
 
 .touch-knob {
@@ -365,9 +376,9 @@ html, body {
   height: 52px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(235, 240, 245, 0.42));
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.45));
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
 }
 
 .touch-actions {
@@ -383,14 +394,14 @@ html, body {
 
 .touch-btn {
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.78);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.45), rgba(230, 236, 242, 0.22));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #090d16;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(14px) brightness(0.92);
+  -webkit-backdrop-filter: blur(14px) brightness(0.92);
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
   font-weight: 900;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.75), 0 6px 20px rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.82), 0 6px 20px rgba(255, 255, 255, 0.16);
   touch-action: none;
 }
 
@@ -403,7 +414,7 @@ html, body {
 
 .touch-fire-btn:active, .touch-fire-btn.active {
   transform: scale(0.94);
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .touch-reload-btn {
@@ -412,7 +423,7 @@ html, body {
   font-size: 16px;
 }
 
-/* Crosshair */
+/* All-White Crosshair */
 .crosshair {
   position: absolute;
   top: 50%;
@@ -430,7 +441,7 @@ html, body {
 .ch-line {
   position: absolute;
   background: #ffffff;
-  box-shadow: 0 0 3px #000000;
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.9);
 }
 
 .ch-top, .ch-bottom {
@@ -459,11 +470,11 @@ html, body {
   height: 4px;
   border-radius: 50%;
   background: #ffffff;
-  border: 1px solid #000000;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.95);
   transform: translate(-50%, -50%);
 }
 
-/* Hitmarker */
+/* All-White Hitmarker */
 .hitmarker {
   position: absolute;
   top: 50%;
@@ -478,7 +489,7 @@ html, body {
   width: 9px;
   height: 2.5px;
   background: #ffffff;
-  box-shadow: 0 0 4px #000000;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.95);
 }
 .hitmarker.crit .hm-diag {
   height: 3.5px;
@@ -496,12 +507,14 @@ html, body {
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.1em;
-  color: #111111;
-  background: #ffffff;
-  border: 1px solid #a1a1aa;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(10px) brightness(0.92);
+  -webkit-backdrop-filter: blur(10px) brightness(0.92);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   padding: 3px 10px;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
 }
 
 .wave-banner {
@@ -513,18 +526,18 @@ html, body {
   font-weight: 900;
   letter-spacing: 0.12em;
   white-space: nowrap;
-  color: #090d16;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.45), rgba(235, 240, 246, 0.24));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  color: #ffffff;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.14));
+  backdrop-filter: blur(16px) brightness(0.92);
+  -webkit-backdrop-filter: blur(16px) brightness(0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
   padding: 8px 20px;
   border-radius: 14px;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+  box-shadow: 0 10px 30px rgba(255, 255, 255, 0.16);
 }
 
-/* Overlay (Liquid Transparent White Glass) */
+/* Overlay (All-White Minimalist Liquid Transparent Glass) */
 .overlay {
   position: fixed;
   inset: 0;
@@ -533,39 +546,39 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .card {
-  width: min(460px, 94vw);
-  max-height: 92dvh;
+  width: min(410px, 92vw);
+  max-height: 90dvh;
   overflow-y: auto;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.36), rgba(236, 242, 248, 0.2));
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  border: 1.5px solid rgba(255, 255, 255, 0.76);
-  border-radius: 20px;
-  padding: 24px 22px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.1));
+  backdrop-filter: blur(18px) brightness(0.92);
+  -webkit-backdrop-filter: blur(18px) brightness(0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border-radius: 22px;
+  padding: 26px 22px;
   text-align: center;
-  color: #090d16;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.85), 0 22px 55px rgba(0, 0, 0, 0.2);
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.88), 0 22px 55px rgba(255, 255, 255, 0.18);
 }
 
 .title {
-  font-size: clamp(32px, 9vw, 46px);
+  font-size: clamp(34px, 9vw, 48px);
   font-weight: 900;
   letter-spacing: 0.06em;
-  color: #090d16;
-  margin-bottom: 8px;
+  color: #ffffff;
+  margin-bottom: 6px;
 }
 
 .subtitle {
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.45;
-  color: #1e293b;
+  color: rgba(255, 255, 255, 0.92);
   font-weight: 600;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .stats-summary {
@@ -576,7 +589,7 @@ html, body {
 }
 
 .sum-item {
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.22);
   border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 12px;
   padding: 8px 6px;
@@ -585,54 +598,90 @@ html, body {
   display: block;
   font-size: 10px;
   font-weight: 700;
-  color: #334155;
+  color: rgba(255, 255, 255, 0.86);
   margin-bottom: 2px;
 }
 .sum-item strong {
   font-size: 15px;
-  color: #090d16;
+  color: #ffffff;
 }
 
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .primary-btn {
   width: 100%;
   padding: 14px 18px;
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  border: 1.5px solid #ffffff;
   border-radius: 14px;
   font-size: 16px;
   font-weight: 900;
   letter-spacing: 0.08em;
-  color: #090d16;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(235, 240, 246, 0.34));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 8px 22px rgba(0, 0, 0, 0.16);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 8px 22px rgba(255, 255, 255, 0.16);
   transition: transform 0.1s ease, background 0.15s ease;
 }
 
 .primary-btn:hover {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(242, 246, 250, 0.5));
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.28));
   transform: translateY(-1px);
 }
 
-.key-hints {
-  margin-top: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 14px;
-  font-size: 11px;
-  color: #52525b;
+.secondary-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  text-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+  transition: background 0.15s ease;
 }
 
-.key-hints b {
-  color: #111111;
+.secondary-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.controls-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-radius: 14px;
+  text-align: left;
+}
+
+.controls-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.controls-group span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.controls-group b {
+  color: #ffffff;
+  font-weight: 900;
 }
 
 .mobile-hints {
@@ -644,10 +693,6 @@ html, body {
   .touch-controls {
     display: block;
   }
-  .mobile-only {
-    display: inline-block;
-  }
-  .controls-mini,
   .desktop-hints {
     display: none;
   }
@@ -658,7 +703,7 @@ html, body {
     bottom: max(128px, calc(122px + env(safe-area-inset-bottom)));
     right: max(16px, env(safe-area-inset-right));
     padding: 6px 10px;
-    min-width: 82px;
+    min-width: 78px;
   }
   .ammo-display {
     font-size: 20px;
@@ -671,10 +716,6 @@ html, body {
 body.touch-active .touch-controls {
   display: block;
 }
-body.touch-active .mobile-only {
-  display: inline-block;
-}
-body.touch-active .controls-mini,
 body.touch-active .desktop-hints {
   display: none;
 }
@@ -685,7 +726,7 @@ body.touch-active .hud-bottom-right {
   bottom: max(128px, calc(122px + env(safe-area-inset-bottom)));
   right: max(16px, env(safe-area-inset-right));
   padding: 6px 10px;
-  min-width: 82px;
+  min-width: 78px;
 }
 body.touch-active .ammo-display {
   font-size: 20px;
@@ -706,12 +747,6 @@ body.touch-active .reload-hint {
   .hud-top-left {
     flex: 1 1 56%;
     min-width: 0;
-  }
-  .hud-top-right {
-    flex: 0 0 auto;
-  }
-  .perf-row {
-    margin-bottom: 0;
   }
   .hud-top-center {
     order: 3;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>snob.exe</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
   <script type="importmap">
     {
       "imports": {
@@ -17,7 +17,13 @@
 <body class="light-silver-theme">
   <canvas id="game-canvas"></canvas>
 
-  <!-- Bright Damage Vignette -->
+  <!-- Floating Sound & Mobile Pause Controls (always accessible, zero clutter) -->
+  <div class="floating-controls">
+    <button id="mute-btn" class="floating-btn" type="button" title="Silenciar / Activar sonido" aria-label="Sonido">🔊</button>
+    <button id="pause-btn" class="floating-btn hidden" type="button" title="Pausar" aria-label="Pausar">❚❚</button>
+  </div>
+
+  <!-- Bright White-Silver Damage Vignette -->
   <div id="damage-vignette" class="vignette hidden"></div>
 
   <!-- Bacon Hair Screamer Overlay -->
@@ -25,13 +31,13 @@
     <img id="screamer-img" class="screamer-img" src="./assets/textures/bacon_hair.png" alt="Screamer" />
   </div>
 
-  <!-- Cinematic Hell Finale Letterbox Bars -->
+  <!-- Cinematic Finale Letterbox Bars -->
   <div id="cinema-bars" class="cinema-bars hidden">
     <div class="cinema-bar cinema-top"></div>
     <div class="cinema-bar cinema-bottom"></div>
   </div>
 
-  <!-- HUD (visible while playing) -->
+  <!-- Minimalist HUD (visible while playing) -->
   <div id="hud" class="hud hidden">
     <div class="hud-top-bar">
       <div class="hud-panel hud-top-left">
@@ -59,22 +65,14 @@
           <div id="troll-hp-bar" class="bar-fill boss-hp-fill" style="width: 100%"></div>
         </div>
         <div id="slender-row" class="slender-row hidden">
-          <span class="label">SLENDERMAN XP</span>
+          <span class="label">SLENDER XP</span>
           <div class="bar-track slender-hp-track">
             <div id="slender-hp-bar" class="bar-fill slender-hp-fill" style="width: 100%"></div>
           </div>
         </div>
       </div>
 
-      <div class="hud-panel hud-top-right">
-        <div class="perf-row">
-          <button id="mute-btn" class="mini-btn" title="Silenciar / Activar sonido">🔊</button>
-          <button id="pause-btn" class="mini-btn mobile-only" title="Pausar">❚❚</button>
-        </div>
-        <div class="controls-mini">
-          Clic: Disparar · WASD: Mover · R: Recargar · Esc: Pausa
-        </div>
-      </div>
+      <div class="hud-top-spacer" aria-hidden="true"></div>
     </div>
 
     <!-- Crosshair & Hitmarker -->
@@ -101,7 +99,7 @@
         <span class="ammo-sep">/</span>
         <span class="ammo-max">∞</span>
       </div>
-      <div id="reload-hint" class="reload-hint">[R] Recargar</div>
+      <div id="reload-hint" class="reload-hint">[R]</div>
     </div>
 
     <!-- Mobile Touch Controls (auto-shown on phones/tablets) -->
@@ -118,12 +116,12 @@
     </div>
   </div>
 
-  <!-- Start / Pause / Victory / Game Over Overlay -->
+  <!-- Minimalist Start / Pause / Victory / Game Over Overlay -->
   <div id="overlay" class="overlay">
     <div class="card">
       <h1 id="overlay-title" class="title">snob.exe</h1>
       <p id="overlay-desc" class="subtitle">
-        Derrota al Troll en 2 niveles para hacer explotar el mundo y ganar.
+        Derrota al Troll en 2 niveles.
       </p>
 
       <div id="stats-summary" class="stats-summary hidden">
@@ -134,22 +132,27 @@
       </div>
 
       <div class="actions">
-        <button id="play-btn" class="primary-btn">JUGAR AHORA</button>
+        <button id="play-btn" class="primary-btn" type="button">JUGAR AHORA</button>
+        <button id="controls-toggle-btn" class="secondary-btn" type="button">CÓMO JUGAR</button>
       </div>
 
-      <div class="key-hints desktop-hints">
-        <span><b>Ratón</b> Apuntar</span>
-        <span><b>Clic / Espacio</b> Disparar</span>
-        <span><b>WASD</b> Mover</span>
-        <span><b>R</b> Recargar</span>
-      </div>
-      <div class="key-hints mobile-hints">
-        <span><b>Izquierda</b> Mover</span>
-        <span><b>Deslizar botón</b> Apuntar y disparar</span>
+      <div id="controls-panel" class="controls-panel hidden">
+        <div class="controls-group desktop-hints">
+          <span><b>Ratón</b> Apuntar</span>
+          <span><b>Clic / Espacio</b> Disparar</span>
+          <span><b>WASD</b> Mover</span>
+          <span><b>R</b> Recargar</span>
+          <span><b>Esc</b> Pausa</span>
+        </div>
+        <div class="controls-group mobile-hints">
+          <span><b>Pad izquierdo</b> Mover</span>
+          <span><b>Deslizar DISPARAR</b> Apuntar y disparar</span>
+          <span><b>Botón R</b> Recargar</span>
+        </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=8"></script>
+  <script type="module" src="./src/game.js?v=9"></script>
 </body>
 </html>

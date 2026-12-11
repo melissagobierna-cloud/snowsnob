@@ -11,6 +11,7 @@ const DESTROY_SKY_VERTEX = /* glsl */ `
 const DESTROY_SKY_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uDestroy;
+  uniform float uHell;
   uniform float uTime;
   varying vec2 vUv;
 
@@ -54,7 +55,7 @@ const DESTROY_SKY_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    if (uDestroy <= 0.001) {
+    if (uDestroy <= 0.001 && uHell <= 0.001) {
       gl_FragColor = texture2D(uMap, vUv);
       return;
     }
@@ -62,26 +63,44 @@ const DESTROY_SKY_FRAGMENT = /* glsl */ `
     // UV shatter offset per Voronoi cell as world breaks apart
     vec2 cellUv = vUv * vec2(14.0, 8.0);
     float edgeDist = crackPattern(cellUv);
-    float crackMask = 1.0 - smoothstep(0.0, 0.08 + uDestroy * 0.22, edgeDist);
+    float crackMask = 1.0 - smoothstep(0.0, 0.07 + uDestroy * 0.18, edgeDist);
 
     vec2 shardId = floor(cellUv);
     vec2 jitter = (vec2(hash21(shardId), hash21(shardId + 31.7)) - 0.5) * uDestroy * 0.18;
     vec3 base = texture2D(uMap, fract(vUv + jitter)).rgb;
 
-    // Char & darken the Bliss sky/hills into apocalyptic ash
-    vec3 charred = mix(base, base * vec3(0.32, 0.12, 0.08), clamp(uDestroy * 1.1, 0.0, 1.0));
-
-    // Roaring turbulent fire sweeping across sky & horizon
+    // Level 1 explosion look (when uHell == 0)
+    vec3 charred = mix(base, base * vec3(0.28, 0.08, 0.08), clamp(uDestroy * 1.1, 0.0, 1.0));
     float n1 = noise(vUv * vec2(18.0, 12.0) - vec2(0.0, uTime * 3.8));
     float n2 = noise(vUv * vec2(34.0, 22.0) - vec2(uTime * 1.4, uTime * 6.5));
-    float flame = clamp((n1 * 0.65 + n2 * 0.35) + uDestroy * 0.85 - vUv.y * 0.45, 0.0, 1.0);
+    float burst = clamp((n1 * 0.65 + n2 * 0.35) + uDestroy * 0.75 - vUv.y * 0.4, 0.0, 1.0);
+    vec3 blastCol = mix(vec3(0.7, 0.06, 0.04), vec3(1.0, 0.38, 0.08), smoothstep(0.25, 0.75, burst));
+    vec3 col = mix(charred, blastCol, smoothstep(0.28, 0.85, burst) * uDestroy);
+    col += vec3(1.0, 0.45, 0.18) * crackMask * (0.8 + 1.1 * uDestroy);
 
-    vec3 fireCol = mix(vec3(0.85, 0.12, 0.02), vec3(1.0, 0.52, 0.05), smoothstep(0.2, 0.6, flame));
-    fireCol = mix(fireCol, vec3(1.0, 0.96, 0.72), smoothstep(0.68, 0.98, flame));
+    // Level 2 TRUE HELLSCAPE (deep obsidian void, bruised crimson clouds, blood-red horizon, lightning veins)
+    if (uHell > 0.001) {
+      float cloudA = noise(vUv * vec2(10.0, 7.0) + vec2(uTime * 0.16, -uTime * 0.12));
+      float cloudB = noise(vUv * vec2(22.0, 15.0) - vec2(uTime * 0.28, uTime * 0.18));
+      float storm = clamp(cloudA * 0.62 + cloudB * 0.38, 0.0, 1.0);
 
-    // White-hot molten glow inside shatter cracks + engulfing fire
-    vec3 col = mix(charred, fireCol, smoothstep(0.25, 0.85, flame) * uDestroy);
-    col += vec3(1.0, 0.65, 0.18) * crackMask * (0.9 + 1.4 * uDestroy);
+      float horizonBand = 1.0 - smoothstep(0.22, 0.72, vUv.y);
+      vec3 voidSky = vec3(0.025, 0.003, 0.008);
+      vec3 crimsonCloud = vec3(0.36, 0.015, 0.035);
+      vec3 hellGlow = vec3(0.82, 0.04, 0.07);
+
+      vec3 hellSky = mix(voidSky, crimsonCloud, smoothstep(0.32, 0.78, storm));
+      hellSky = mix(hellSky, hellGlow, horizonBand * (0.45 + storm * 0.45));
+
+      // Jagged crimson hell-lightning veins tearing through the sky
+      float boltDist = crackPattern(vUv * vec2(9.0, 6.0) + vec2(floor(uTime * 2.5) * 0.13, 0.0));
+      float boltMask = 1.0 - smoothstep(0.0, 0.045, boltDist);
+      float flashPulse = 0.55 + 0.45 * sin(uTime * 19.0 + shardId.x * 3.1);
+      hellSky += vec3(1.0, 0.14, 0.22) * crackMask * 1.45;
+      hellSky += vec3(1.0, 0.78, 0.82) * boltMask * flashPulse * 1.35;
+
+      col = mix(col, hellSky, clamp(uHell, 0.0, 1.0));
+    }
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -90,6 +109,7 @@ const DESTROY_SKY_FRAGMENT = /* glsl */ `
 const DESTROY_FLOOR_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uDestroy;
+  uniform float uHell;
   uniform float uTime;
   varying vec2 vUv;
 
@@ -99,9 +119,30 @@ const DESTROY_FLOOR_FRAGMENT = /* glsl */ `
     return fract(p.x * p.y);
   }
 
+  float crackPattern(vec2 uv) {
+    vec2 g = floor(uv);
+    vec2 f = fract(uv);
+    float d1 = 8.0;
+    float d2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 o = vec2(float(x), float(y));
+        vec2 p = o + 0.15 + 0.7 * vec2(hash21(g + o), hash21(g + o + 19.3)) - f;
+        float d = dot(p, p);
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+        } else if (d < d2) {
+          d2 = d;
+        }
+      }
+    }
+    return sqrt(d2) - sqrt(d1);
+  }
+
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    if (uDestroy <= 0.001) {
+    if (uDestroy <= 0.001 && uHell <= 0.001) {
       gl_FragColor = tex;
       return;
     }
@@ -111,52 +152,24 @@ const DESTROY_FLOOR_FRAGMENT = /* glsl */ `
     float fissure = smoothstep(0.42 - uDestroy * 0.16, 0.49, max(f.x, f.y));
     float pulse = 0.75 + 0.25 * sin(uTime * 18.0 + hash21(floor(grid)) * 20.0);
 
-    vec3 scorched = mix(tex.rgb, vec3(0.06, 0.015, 0.01), clamp(uDestroy * 1.2, 0.0, 1.0));
-    vec3 lava = vec3(1.0, 0.36, 0.03) * pulse * (1.25 + uDestroy * 1.4);
-    vec3 col = mix(scorched, lava, fissure * clamp(uDestroy * 1.3, 0.0, 1.0));
+    vec3 scorched = mix(tex.rgb, vec3(0.05, 0.01, 0.012), clamp(uDestroy * 1.2, 0.0, 1.0));
+    vec3 lava = vec3(0.95, 0.22, 0.05) * pulse * (1.1 + uDestroy * 1.1);
+    vec3 col = mix(scorched, lava, fissure * clamp(uDestroy * 1.2, 0.0, 1.0));
+
+    // Level 2 HELL: Obsidian fractured basalt with pulsing blood-crimson magma veins
+    if (uHell > 0.001) {
+      float magmaDist = crackPattern(vUv * 14.0);
+      float magmaVein = 1.0 - smoothstep(0.01, 0.085 + uHell * 0.04, magmaDist);
+      float innerCore = 1.0 - smoothstep(0.0, 0.025, magmaDist);
+      float hellPulse = 0.7 + 0.3 * sin(uTime * 6.5 + magmaDist * 14.0);
+      vec3 obsidian = vec3(0.028, 0.006, 0.01);
+      vec3 crimsonMagma = vec3(0.88, 0.03, 0.09) * hellPulse * 1.65;
+      vec3 hotCore = vec3(1.0, 0.52, 0.56) * innerCore * 1.4;
+      vec3 hellGround = mix(obsidian, crimsonMagma, magmaVein) + hotCore;
+      col = mix(col, hellGround, clamp(uHell, 0.0, 1.0));
+    }
 
     gl_FragColor = vec4(col, tex.a);
-  }
-`;
-
-const HELL_FLAME_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uHell;
-  varying vec2 vUv;
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.5);
-    return fract(p.x * p.y);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-  }
-
-  void main() {
-    if (uHell <= 0.005) discard;
-    float edgeFade = smoothstep(0.0, 0.22, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
-    float vRise = vUv.y;
-
-    float n1 = noise(vec2(vUv.x * 6.0, vUv.y * 5.0 - uTime * 4.5));
-    float n2 = noise(vec2(vUv.x * 13.0 + 3.1, vUv.y * 10.0 - uTime * 7.8));
-    float body = (n1 * 0.62 + n2 * 0.38) - vRise * 0.78 + 0.36;
-    float flame = clamp(body * 2.1, 0.0, 1.0) * edgeFade * smoothstep(1.0, 0.55, vRise);
-
-    if (flame <= 0.02) discard;
-
-    vec3 col = mix(vec3(0.85, 0.08, 0.01), vec3(1.0, 0.45, 0.04), smoothstep(0.15, 0.55, flame));
-    col = mix(col, vec3(1.0, 0.96, 0.68), smoothstep(0.62, 0.95, flame));
-
-    gl_FragColor = vec4(col * uHell, flame * uHell * 0.92);
   }
 `;
 
@@ -311,6 +324,7 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
     uniforms: {
       uMap: { value: blissTex },
       uDestroy: destroyUniform,
+      uHell: hellUniform,
       uTime: timeUniform,
     },
     vertexShader: DESTROY_SKY_VERTEX,
@@ -325,11 +339,12 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   disposables.push(skyGeo, skyMat);
 
   const normalFogColor = new THREE.Color(0x8ec8f5);
-  const fireFogColor = new THREE.Color(0xb82908);
+  const fireFogColor = new THREE.Color(0x7c1408);
+  const hellFogColor = new THREE.Color(0x160104);
   const fog = new THREE.FogExp2(0x8ec8f5, 0.0046);
   scene.fog = fog;
 
-  // 2. Lush sunlit green Bliss meadow floor (cracks & lava fissures on explosion)
+  // 2. Lush sunlit green Bliss meadow floor (cracks & crimson magma fissures in Hell)
   const floorTex = createBlissMeadowFloorTexture();
   const floorGeo = new THREE.PlaneGeometry(165, 165);
   floorGeo.rotateX(-Math.PI / 2);
@@ -337,6 +352,7 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
     uniforms: {
       uMap: { value: floorTex },
       uDestroy: destroyUniform,
+      uHell: hellUniform,
       uTime: timeUniform,
     },
     vertexShader: DESTROY_SKY_VERTEX,
@@ -455,35 +471,54 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
     });
   }
 
-  // 6. Towering 360° Hellfire Flame Curtains (for Level 2 Cinematic Inferno Finale)
-  const flameGeo = new THREE.PlaneGeometry(24, 30);
-  const flameMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: timeUniform,
-      uHell: hellUniform,
-    },
-    vertexShader: DESTROY_SKY_VERTEX,
-    fragmentShader: HELL_FLAME_FRAGMENT,
-    side: THREE.DoubleSide,
+  // 6. 3D Jagged Obsidian Hell Spires + Expanding Crimson Shockwave + Hell PointLight
+  const spireGeo = new THREE.ConeGeometry(2.6, 18, 5);
+  const spireMat = new THREE.MeshStandardMaterial({
+    color: 0x160406,
+    emissive: 0x5c030c,
+    emissiveIntensity: 0.75,
+    roughness: 0.85,
+    metalness: 0.15,
+    flatShading: true,
+  });
+  const hellSpiresGroup = new THREE.Group();
+  hellSpiresGroup.visible = false;
+  const SPIRE_COUNT = 22;
+  const spireData = [];
+  for (let i = 0; i < SPIRE_COUNT; i++) {
+    const a = (i / SPIRE_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+    const rad = i % 3 === 0 ? 15 + Math.random() * 6 : 25 + Math.random() * 20;
+    const sm = new THREE.Mesh(spireGeo, spireMat);
+    const sx = 0.65 + Math.random() * 1.1;
+    const sy = 0.75 + Math.random() * 1.35;
+    sm.position.set(Math.cos(a) * rad, -22, Math.sin(a) * rad);
+    sm.rotation.set((Math.random() - 0.5) * 0.28, Math.random() * Math.PI, (Math.random() - 0.5) * 0.28);
+    sm.scale.set(sx, sy, sx);
+    hellSpiresGroup.add(sm);
+    spireData.push({ mesh: sm, targetY: -3.2 + Math.random() * 3.5 });
+  }
+  group.add(hellSpiresGroup);
+  disposables.push(spireGeo, spireMat);
+
+  const shockRingGeo = new THREE.TorusGeometry(4.0, 0.55, 8, 40);
+  shockRingGeo.rotateX(Math.PI / 2);
+  const shockRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff1e38,
     transparent: true,
-    depthWrite: false,
+    opacity: 0,
     blending: THREE.AdditiveBlending,
+    depthWrite: false,
     fog: false,
   });
-  const hellFlamesGroup = new THREE.Group();
-  hellFlamesGroup.visible = false;
-  const FLAME_COUNT = 16;
-  for (let i = 0; i < FLAME_COUNT; i++) {
-    const a = (i / FLAME_COUNT) * Math.PI * 2;
-    const rad = i % 2 === 0 ? 36 : 22;
-    const fm = new THREE.Mesh(flameGeo, flameMat);
-    fm.position.set(Math.cos(a) * rad, 1.5, Math.sin(a) * rad);
-    fm.lookAt(0, 1.5, 0);
-    fm.renderOrder = 23;
-    hellFlamesGroup.add(fm);
-  }
-  group.add(hellFlamesGroup);
-  disposables.push(flameGeo, flameMat);
+  const shockRingMesh = new THREE.Mesh(shockRingGeo, shockRingMat);
+  shockRingMesh.position.set(0, 1.5, 0);
+  shockRingMesh.visible = false;
+  group.add(shockRingMesh);
+  disposables.push(shockRingGeo, shockRingMat);
+
+  const hellLight = new THREE.PointLight(0xff1428, 0, 130, 1.4);
+  hellLight.position.set(0, 4.5, 0);
+  group.add(hellLight);
 
   scene.add(group);
 
@@ -492,7 +527,15 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   function resetDestruction() {
     destroyUniform.value = 0;
     hellUniform.value = 0;
-    hellFlamesGroup.visible = false;
+    hellSpiresGroup.visible = false;
+    for (const s of spireData) {
+      s.mesh.position.y = -22;
+    }
+    shockRingMesh.visible = false;
+    shockRingMesh.scale.setScalar(1);
+    shockRingMat.opacity = 0;
+    hellLight.intensity = 0;
+    debrisMat.color.setHex(0xff6a1a);
     fog.color.copy(normalFogColor);
     fog.density = 0.0046;
     skyDome.rotation.y = Math.PI * 0.42;
@@ -519,12 +562,35 @@ export function buildWindowsXpBackground(scene, disposables, blissTex) {
   function stepDestruction(progress, dt, hellStrength = 0) {
     const p = THREE.MathUtils.clamp(progress, 0, 1);
     const h = THREE.MathUtils.clamp(hellStrength, 0, 1);
-    destroyUniform.value = p + h * 0.45;
+    destroyUniform.value = p * 0.85;
     hellUniform.value = h;
-    hellFlamesGroup.visible = h > 0.01;
-    fog.color.copy(normalFogColor).lerp(fireFogColor, Math.min(1, p + h * 0.5));
-    fog.density = 0.0046 + p * 0.012 + h * 0.009;
-    skyDome.rotation.y += dt * (0.2 + p * 1.4);
+
+    if (h > 0.01) {
+      hellSpiresGroup.visible = true;
+      for (let i = 0; i < spireData.length; i++) {
+        const s = spireData[i];
+        const rise = THREE.MathUtils.clamp((h - i * 0.015) * 1.45, 0, 1);
+        s.mesh.position.y = THREE.MathUtils.lerp(-22, s.targetY, rise);
+      }
+      hellLight.intensity = h * (5.5 + Math.sin(timeUniform.value * 24) * 2.2);
+      debrisMat.color.setHex(0x2a0408);
+      fog.color.copy(normalFogColor).lerp(hellFogColor, Math.min(1, h * 1.15));
+      fog.density = 0.0046 + p * 0.006 + h * 0.013;
+
+      shockRingMesh.visible = true;
+      const ringProgress = (timeUniform.value * 0.75) % 1.0;
+      shockRingMesh.scale.setScalar(0.6 + ringProgress * 12.0);
+      shockRingMat.opacity = (1 - ringProgress) * h * 0.85;
+    } else {
+      hellSpiresGroup.visible = false;
+      shockRingMesh.visible = false;
+      hellLight.intensity = 0;
+      debrisMat.color.setHex(0xff6a1a);
+      fog.color.copy(normalFogColor).lerp(fireFogColor, p);
+      fog.density = 0.0046 + p * 0.012;
+    }
+
+    skyDome.rotation.y += dt * (0.12 + p * 0.9 - h * 0.55);
 
     // Blast all 26 XP Error windows outward
     for (let i = 0; i < trailCount; i++) {
