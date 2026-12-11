@@ -504,29 +504,29 @@ body:not(.low-gpu) .hud-panel {
   color: #f1f5f9;
 }
 
-/* Weirdcore IG Glitch Theme */
-body.weirdcore-theme {
-  background: #090312;
+/* Windows XP Luna Theme */
+body.xp-theme {
+  background: #3b7be0;
 }
 
-body.weirdcore-theme .card {
-  background: rgba(11, 5, 20, 0.9);
-  border-color: rgba(255, 63, 212, 0.65);
-  box-shadow: -3px 0 18px rgba(50, 232, 255, 0.25), 3px 0 24px rgba(255, 63, 212, 0.35);
+body.xp-theme .card {
+  background: rgba(12, 28, 66, 0.88);
+  border: 2px solid #2b7bf6;
+  box-shadow: 0 18px 46px rgba(6, 25, 68, 0.48);
 }
 
-body.weirdcore-theme .title {
-  text-shadow: -2px 0 rgba(50, 232, 255, 0.8), 2px 0 rgba(255, 45, 195, 0.85);
+body.xp-theme .badge-pill {
+  color: #bae6fd;
+  background: rgba(37, 117, 252, 0.25);
+  border-color: rgba(96, 165, 250, 0.6);
 }
 
-body.weirdcore-theme .hud-panel {
-  background: rgba(11, 5, 20, 0.72);
-  border-color: rgba(50, 232, 255, 0.38);
-  box-shadow: -2px 0 10px rgba(50, 232, 255, 0.18), 2px 0 12px rgba(255, 63, 212, 0.25);
+body.xp-theme .hud-panel {
+  background: rgba(11, 27, 64, 0.74);
+  border-color: rgba(74, 144, 255, 0.55);
 }
 
-body.weirdcore-theme .badge-pill {
-  color: #7df9ff;
-  background: rgba(50, 232, 255, 0.12);
-  border-color: rgba(255, 63, 212, 0.55);
+body.xp-theme .vp-btn.active {
+  background: rgba(45, 137, 255, 0.34);
+  border-color: #60a5fa;
 }

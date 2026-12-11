@@ -68,11 +68,11 @@ const videoPool = new VideoAttackPool();
 const bossName = document.getElementById('boss-name');
 const overlayBadge = document.getElementById('overlay-badge');
 const urlParams = new URLSearchParams(window.location.search);
-const initialVersion = urlParams.get('version') === 'snow' ? 'snow' : 'weirdcore';
+const initialVersion = urlParams.get('version') === 'snow' ? 'snow' : 'xp';
 
 const state = {
   quality: 'low',
-  version: initialVersion, // 'weirdcore' | 'snow'
+  version: initialVersion, // 'xp' | 'snow'
   mode: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover'
   score: 0,
   combo: 1,
@@ -141,20 +141,20 @@ function applyQuality(q) {
 }
 
 async function applyVersion(version, rebuildWorld = true) {
-  state.version = version === 'snow' ? 'snow' : 'weirdcore';
-  const isWeird = state.version === 'weirdcore';
-  document.body.classList.toggle('weirdcore-theme', isWeird);
+  state.version = version === 'snow' ? 'snow' : 'xp';
+  const isXp = state.version === 'xp';
+  document.body.classList.toggle('xp-theme', isXp);
   if (bossName) {
-    bossName.textContent = isWeird ? 'EL TROLL DEL FEED' : 'EL TROLL DEL ÁRBOL';
+    bossName.textContent = isXp ? 'EL TROLL DE WINDOWS XP' : 'EL TROLL DEL ÁRBOL';
   }
   if (overlayBadge) {
-    overlayBadge.textContent = isWeird
-      ? 'WEIRDCORE EDITION · IG FEED GLITCH · OPTIMIZADO GPU'
+    overlayBadge.textContent = isXp
+      ? 'WINDOWS XP EDITION · BLISS 3D · OPTIMIZADO GPU'
       : 'ESCENA ORIGINAL BLENDER · OPTIMIZADO GPU';
   }
   if (state.mode === 'menu') {
-    overlayDesc.textContent = isWeird
-      ? 'Atrapado dentro de un feed de Instagram glitcheado. Dispara al Troll y destruye los videos meme que te lanza antes de que te impacten.'
+    overlayDesc.textContent = isXp
+      ? 'Dispara al Troll en las colinas de Windows XP y destruye los videos meme que te lanza antes de que te impacten. ¡Apunta a su cara Trollface para daño crítico!'
       : 'Dispara al Troll en el parque nevado y destruye los videos meme que te lanza antes de que te impacten. ¡Apunta a su cara Trollface para daño crítico!';
   }
   document.querySelectorAll('.vp-btn').forEach((btn) => {

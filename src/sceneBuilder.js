@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWeirdcoreIGBackground } from './weirdcoreBg.js';
+import { buildWindowsXpBackground } from './windowsXpBg.js';
 
 function makeQuadFromBounds(bounds) {
   const w = bounds.maxX - bounds.minX;
@@ -46,7 +46,7 @@ function createSnowFloorTexture() {
   return tex;
 }
 
-export async function buildSnowsnobScene(scene, camera, initialVersion = 'weirdcore') {
+export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
   const res = await fetch('./assets/scene_data.json');
   const sceneData = await res.json();
 
@@ -292,7 +292,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'weirdc
     if (version === 'snow') {
       nextState = await buildClassicSnowBackground(nextDisposables);
     } else {
-      nextState = buildWeirdcoreIGBackground(scene, nextDisposables);
+      nextState = buildWindowsXpBackground(scene, nextDisposables);
     }
 
     if (token !== activeSwitchToken) {
