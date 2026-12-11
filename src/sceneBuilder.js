@@ -173,11 +173,19 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
     }
   }
 
-  // Background manager (supports live switching between 'weirdcore' and classic 'snow')
+  // Background manager (supports live switching between 'xp' and classic 'snow')
   let bgState = null;
   let bgDisposables = [];
+  let cachedBlissTex = null;
   let cachedClassicTextures = null;
   let activeSwitchToken = 0;
+
+  async function buildXpBackground(disposables) {
+    if (!cachedBlissTex) {
+      cachedBlissTex = await loadTex('xp_bliss_360.jpg', true);
+    }
+    return buildWindowsXpBackground(scene, disposables, cachedBlissTex);
+  }
 
   async function buildClassicSnowBackground(disposables) {
     if (!cachedClassicTextures) {
@@ -292,7 +300,7 @@ export async function buildSnowsnobScene(scene, camera, initialVersion = 'xp') {
     if (version === 'snow') {
       nextState = await buildClassicSnowBackground(nextDisposables);
     } else {
-      nextState = buildWindowsXpBackground(scene, nextDisposables);
+      nextState = await buildXpBackground(nextDisposables);
     }
 
     if (token !== activeSwitchToken) {

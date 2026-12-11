@@ -738,7 +738,7 @@ function animate(now) {
     }
   }
 
-  // Update animated background (Weirdcore glitched IG feed or classic clouds)
+  // Update animated background (Windows XP 360° Bliss or classic clouds)
   if (world.updateBackground) {
     world.updateBackground(elapsed, camera);
   }
