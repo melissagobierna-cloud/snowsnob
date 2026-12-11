@@ -65,8 +65,14 @@ camera.rotation.order = 'YXZ';
 const sound = new SoundEngine();
 const videoPool = new VideoAttackPool();
 
+const bossName = document.getElementById('boss-name');
+const overlayBadge = document.getElementById('overlay-badge');
+const urlParams = new URLSearchParams(window.location.search);
+const initialVersion = urlParams.get('version') === 'snow' ? 'snow' : 'weirdcore';
+
 const state = {
   quality: 'low',
+  version: initialVersion, // 'weirdcore' | 'snow'
   mode: 'menu', // 'menu' | 'playing' | 'paused' | 'gameover'
   score: 0,
   combo: 1,
@@ -132,6 +138,31 @@ function applyQuality(q) {
   document.querySelectorAll('.qp-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.quality === q);
   });
+}
+
+async function applyVersion(version, rebuildWorld = true) {
+  state.version = version === 'snow' ? 'snow' : 'weirdcore';
+  const isWeird = state.version === 'weirdcore';
+  document.body.classList.toggle('weirdcore-theme', isWeird);
+  if (bossName) {
+    bossName.textContent = isWeird ? 'EL TROLL DEL FEED' : 'EL TROLL DEL ÁRBOL';
+  }
+  if (overlayBadge) {
+    overlayBadge.textContent = isWeird
+      ? 'WEIRDCORE EDITION · IG FEED GLITCH · OPTIMIZADO GPU'
+      : 'ESCENA ORIGINAL BLENDER · OPTIMIZADO GPU';
+  }
+  if (state.mode === 'menu') {
+    overlayDesc.textContent = isWeird
+      ? 'Atrapado dentro de un feed de Instagram glitcheado. Dispara al Troll y destruye los videos meme que te lanza antes de que te impacten.'
+      : 'Dispara al Troll en el parque nevado y destruye los videos meme que te lanza antes de que te impacten. ¡Apunta a su cara Trollface para daño crítico!';
+  }
+  document.querySelectorAll('.vp-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.version === state.version);
+  });
+  if (rebuildWorld && world && world.setBackgroundVersion) {
+    await world.setBackgroundVersion(state.version);
+  }
 }
 
 function aimCameraAtTroll() {
@@ -489,6 +520,14 @@ function setupInput() {
   document.querySelectorAll('.qp-btn').forEach((btn) => {
     btn.addEventListener('click', () => applyQuality(btn.dataset.quality));
   });
+
+  document.querySelectorAll('.vp-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyVersion(btn.dataset.version).catch((err) => {
+        console.error('Error switching version:', err);
+      });
+    });
+  });
 }
 
 function pauseGame() {
@@ -699,9 +738,9 @@ function animate(now) {
     }
   }
 
-  // Subtle cloud drift
-  for (const cl of world.clouds) {
-    cl.position.x = cl.userData.basePos.x + Math.sin(elapsed * 0.25 + cl.userData.phase) * 1.1;
+  // Update animated background (Weirdcore glitched IG feed or classic clouds)
+  if (world.updateBackground) {
+    world.updateBackground(elapsed, camera);
   }
 
   // Ambient tree pink sparkles (brillo.001) + light winter snow
@@ -715,8 +754,9 @@ function animate(now) {
 
 async function init() {
   applyQuality('low');
+  await applyVersion(state.version, false);
   setupInput();
-  world = await buildSnowsnobScene(scene, camera);
+  world = await buildSnowsnobScene(scene, camera, state.version);
   sparkles = new PinkSparkleSystem(scene, world.brilloImage);
   applyQuality(state.quality);
   aimCameraAtTroll();

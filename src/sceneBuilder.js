@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildWeirdcoreIGBackground } from './weirdcoreBg.js';
 
 function makeQuadFromBounds(bounds) {
   const w = bounds.maxX - bounds.minX;
@@ -45,7 +46,7 @@ function createSnowFloorTexture() {
   return tex;
 }
 
-export async function buildSnowsnobScene(scene, camera) {
+export async function buildSnowsnobScene(scene, camera, initialVersion = 'weirdcore') {
   const res = await fetch('./assets/scene_data.json');
   const sceneData = await res.json();
 
@@ -66,47 +67,16 @@ export async function buildSnowsnobScene(scene, camera) {
       );
     });
 
-  const [envTex, shotgunTex, trollTex, cloudTex, brilloTex, lightRayTex, handGunTex] =
+  const [shotgunTex, trollTex, brilloTex, lightRayTex, handGunTex] =
     await Promise.all([
-      loadTex('snowy_park_env.jpg', true),
       loadTex('shotgun.png'),
       loadTex('trollface.png'),
-      loadTex('cloud.png'),
       loadTex('brillo.png'),
       loadTex('light_ray.png'),
       loadTex('hand_gun.png'),
     ]);
 
-  // 1. Sky Dome preserving snowy_park_01_4k.exr background
-  const skyGeo = new THREE.SphereGeometry(175, 28, 16);
-  const skyMat = new THREE.MeshBasicMaterial({
-    map: envTex,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
-  const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  // Align snowy tree behind brillo.001 as in Untitled.blend
-  skyDome.rotation.y = Math.PI * 0.62;
-  scene.add(skyDome);
-
-  // Subtle matching horizon fog for seamless snow blending
-  scene.fog = new THREE.FogExp2(0xd5dfea, 0.0072);
-
-  // 2. Soft snowy clearing floor so player can walk around with WASD
-  const floorGeo = new THREE.PlaneGeometry(150, 150);
-  floorGeo.rotateX(-Math.PI / 2);
-  const floorMat = new THREE.MeshBasicMaterial({
-    map: createSnowFloorTexture(),
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.78,
-  });
-  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-  floorMesh.position.set(0, -10.2, -5);
-  scene.add(floorMesh);
-
-  // 3. Reconstruct Troll Rig from Empty.005..Empty.009 + Empty.013..Empty.016
+  // 1. Reconstruct Troll Rig from Empty.005..Empty.009 + Empty.013..Empty.016
   const trollRoot = new THREE.Group();
   const trollAnchor = new THREE.Group();
   trollRoot.add(trollAnchor);
@@ -114,8 +84,8 @@ export async function buildSnowsnobScene(scene, camera) {
   const trollBodyParts = [];
   const trollHeadParts = [];
   const trollMaterials = [];
-  const clouds = [];
   const lightRays = [];
+  let heroCloudData = null;
   let brilloMesh = null;
   let camMeta = null;
 
@@ -178,23 +148,7 @@ export async function buildSnowsnobScene(scene, camera) {
     }
 
     if (obj.name === 'ff}.001') {
-      const geom = makeQuadFromBounds(obj.bounds);
-      const mat = new THREE.MeshBasicMaterial({
-        map: cloudTex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.94,
-      });
-      const heroCloud = new THREE.Mesh(geom, mat);
-      applyTransform(heroCloud, obj.transform);
-      heroCloud.renderOrder = 15;
-      heroCloud.userData = {
-        basePos: heroCloud.position.clone(),
-        phase: 0,
-      };
-      scene.add(heroCloud);
-      clouds.push(heroCloud);
+      heroCloudData = obj;
       continue;
     }
 
@@ -219,30 +173,139 @@ export async function buildSnowsnobScene(scene, camera) {
     }
   }
 
-  // Add 3 extra framing clouds around the snowy park perimeter (using same cloud.png texture, 0 extra VRAM!)
-  const extraCloudPlacements = [
-    { pos: [-19, -4.5, -12], rotY: 0.7, scale: [2.4, 2.4, 2.4] },
-    { pos: [21, -3.5, 10], rotY: -0.9, scale: [2.8, 2.6, 2.6] },
-    { pos: [-11, -5.2, 18], rotY: 2.5, scale: [3.1, 2.8, 2.8] },
-  ];
-  extraCloudPlacements.forEach((cfg, idx) => {
-    const geom = new THREE.PlaneGeometry(5, 3.24);
-    const mat = new THREE.MeshBasicMaterial({
-      map: cloudTex,
-      side: THREE.DoubleSide,
+  // Background manager (supports live switching between 'weirdcore' and classic 'snow')
+  let bgState = null;
+  let bgDisposables = [];
+  let cachedClassicTextures = null;
+  let activeSwitchToken = 0;
+
+  async function buildClassicSnowBackground(disposables) {
+    if (!cachedClassicTextures) {
+      const [envTex, cloudTex] = await Promise.all([
+        loadTex('snowy_park_env.jpg', true),
+        loadTex('cloud.png'),
+      ]);
+      cachedClassicTextures = { envTex, cloudTex };
+    }
+    const { envTex, cloudTex } = cachedClassicTextures;
+    const group = new THREE.Group();
+    const clouds = [];
+
+    const skyGeo = new THREE.SphereGeometry(175, 28, 16);
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: envTex,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.rotation.y = Math.PI * 0.62;
+    group.add(skyDome);
+    disposables.push(skyGeo, skyMat);
+
+    scene.fog = new THREE.FogExp2(0xd5dfea, 0.0072);
+
+    const floorTex = createSnowFloorTexture();
+    const floorGeo = new THREE.PlaneGeometry(150, 150);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshBasicMaterial({
+      map: floorTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.8,
+      opacity: 0.78,
     });
-    const m = new THREE.Mesh(geom, mat);
-    m.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
-    m.rotation.y = cfg.rotY;
-    m.scale.set(cfg.scale[0], cfg.scale[1], cfg.scale[2]);
-    m.renderOrder = 14;
-    m.userData = { basePos: m.position.clone(), phase: idx + 1.5 };
-    scene.add(m);
-    clouds.push(m);
-  });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.set(0, -10.2, -5);
+    group.add(floorMesh);
+    disposables.push(floorTex, floorGeo, floorMat);
+
+    if (heroCloudData) {
+      const geom = makeQuadFromBounds(heroCloudData.bounds);
+      const mat = new THREE.MeshBasicMaterial({
+        map: cloudTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.94,
+      });
+      const heroCloud = new THREE.Mesh(geom, mat);
+      applyTransform(heroCloud, heroCloudData.transform);
+      heroCloud.renderOrder = 15;
+      heroCloud.userData = { basePos: heroCloud.position.clone(), phase: 0 };
+      group.add(heroCloud);
+      clouds.push(heroCloud);
+      disposables.push(geom, mat);
+    }
+
+    const extraCloudPlacements = [
+      { pos: [-19, -4.5, -12], rotY: 0.7, scale: [2.4, 2.4, 2.4] },
+      { pos: [21, -3.5, 10], rotY: -0.9, scale: [2.8, 2.6, 2.6] },
+      { pos: [-11, -5.2, 18], rotY: 2.5, scale: [3.1, 2.8, 2.8] },
+    ];
+    extraCloudPlacements.forEach((cfg, idx) => {
+      const geom = new THREE.PlaneGeometry(5, 3.24);
+      const mat = new THREE.MeshBasicMaterial({
+        map: cloudTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.8,
+      });
+      const m = new THREE.Mesh(geom, mat);
+      m.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      m.rotation.y = cfg.rotY;
+      m.scale.set(cfg.scale[0], cfg.scale[1], cfg.scale[2]);
+      m.renderOrder = 14;
+      m.userData = { basePos: m.position.clone(), phase: idx + 1.5 };
+      group.add(m);
+      clouds.push(m);
+      disposables.push(geom, mat);
+    });
+
+    scene.add(group);
+    return {
+      group,
+      update(elapsed) {
+        for (const cl of clouds) {
+          cl.position.x = cl.userData.basePos.x + Math.sin(elapsed * 0.25 + cl.userData.phase) * 1.1;
+        }
+      },
+    };
+  }
+
+  function disposeBackground(stateObj, disposablesList) {
+    if (stateObj && stateObj.group) {
+      scene.remove(stateObj.group);
+    }
+    for (const item of disposablesList) {
+      if (item && typeof item.dispose === 'function') {
+        item.dispose();
+      }
+    }
+  }
+
+  async function setBackgroundVersion(version) {
+    const token = ++activeSwitchToken;
+    const nextDisposables = [];
+    let nextState = null;
+
+    if (version === 'snow') {
+      nextState = await buildClassicSnowBackground(nextDisposables);
+    } else {
+      nextState = buildWeirdcoreIGBackground(scene, nextDisposables);
+    }
+
+    if (token !== activeSwitchToken) {
+      disposeBackground(nextState, nextDisposables);
+      return;
+    }
+
+    disposeBackground(bgState, bgDisposables);
+    bgState = nextState;
+    bgDisposables = nextDisposables;
+  }
+
+  await setBackgroundVersion(initialVersion);
 
   // Invisible generous hit capsules/spheres parented to trollAnchor for reliable fast shooting
   const bodyHitMesh = new THREE.Mesh(
@@ -317,8 +380,6 @@ export async function buildSnowsnobScene(scene, camera) {
     hitTargets: [headHitMesh, bodyHitMesh, ...trollHeadParts, ...trollBodyParts],
     brilloMesh,
     brilloImage: brilloTex.image,
-    clouds,
-    cloudTex,
     lightRays,
     weaponGroup,
     weaponBasePos: WEAPON_BASE_POS,
@@ -326,5 +387,11 @@ export async function buildSnowsnobScene(scene, camera) {
     muzzleFlashMat: flashMat,
     muzzleAnchor,
     camMeta,
+    setBackgroundVersion,
+    updateBackground(elapsed, cam) {
+      if (bgState && typeof bgState.update === 'function') {
+        bgState.update(elapsed, cam);
+      }
+    },
   };
 }

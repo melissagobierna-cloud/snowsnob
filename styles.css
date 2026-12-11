@@ -450,7 +450,7 @@ body:not(.low-gpu) .hud-panel {
   flex-wrap: wrap;
 }
 
-.qp-btn {
+.qp-btn, .vp-btn {
   background: rgba(255, 255, 255, 0.08);
   color: #e2e8f0;
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -461,7 +461,7 @@ body:not(.low-gpu) .hud-panel {
   cursor: pointer;
 }
 
-.qp-btn.active {
+.qp-btn.active, .vp-btn.active {
   background: rgba(255, 79, 216, 0.25);
   border-color: #ff7ae5;
   color: #ffffff;
@@ -502,4 +502,31 @@ body:not(.low-gpu) .hud-panel {
 
 .key-hints b {
   color: #f1f5f9;
+}
+
+/* Weirdcore IG Glitch Theme */
+body.weirdcore-theme {
+  background: #090312;
+}
+
+body.weirdcore-theme .card {
+  background: rgba(11, 5, 20, 0.9);
+  border-color: rgba(255, 63, 212, 0.65);
+  box-shadow: -3px 0 18px rgba(50, 232, 255, 0.25), 3px 0 24px rgba(255, 63, 212, 0.35);
+}
+
+body.weirdcore-theme .title {
+  text-shadow: -2px 0 rgba(50, 232, 255, 0.8), 2px 0 rgba(255, 45, 195, 0.85);
+}
+
+body.weirdcore-theme .hud-panel {
+  background: rgba(11, 5, 20, 0.72);
+  border-color: rgba(50, 232, 255, 0.38);
+  box-shadow: -2px 0 10px rgba(50, 232, 255, 0.18), 2px 0 12px rgba(255, 63, 212, 0.25);
+}
+
+body.weirdcore-theme .badge-pill {
+  color: #7df9ff;
+  background: rgba(50, 232, 255, 0.12);
+  border-color: rgba(255, 63, 212, 0.55);
 }
