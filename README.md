@@ -2,6 +2,10 @@
 
 Juego shooter 3D en navegador basado en la escena de Blender (`Untitled.blend`), con brillos rosas al disparar optimizados para GPUs de bajo rendimiento.
 
+## Jugar online
+
+👉 **[Jugar SNOWSNOB en GitHub Pages](https://melissagobierna-cloud.github.io/snowsnob/)**
+
 ## Ejecutar en local
 
 ```bash

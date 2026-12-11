@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildSnowsnobScene } from './sceneBuilder.js';
 import { PinkSparkleSystem } from './sparkles.js';
 import { SoundEngine } from './audio.js';
+import { VideoAttackPool } from './videoProjectiles.js';
 
 const canvas = document.getElementById('game-canvas');
 const overlay = document.getElementById('overlay');
@@ -62,6 +63,7 @@ const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerH
 camera.rotation.order = 'YXZ';
 
 const sound = new SoundEngine();
+const videoPool = new VideoAttackPool();
 
 const state = {
   quality: 'low',
@@ -157,28 +159,29 @@ function updateHUD() {
   reloadHint.classList.toggle('reloading', state.reloading);
 }
 
+function removeProjectileAt(index) {
+  const p = projectiles[index];
+  if (!p) return;
+  scene.remove(p.mesh);
+  videoPool.release(p.slot);
+  projectiles.splice(index, 1);
+}
+
 function clearProjectiles() {
-  for (const p of projectiles) {
-    scene.remove(p.mesh);
-    p.mesh.geometry.dispose();
-    p.mesh.material.dispose();
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    removeProjectileAt(i);
   }
-  projectiles.length = 0;
 }
 
 function spawnTrollProjectile() {
   if (!world || state.waveTransitionTimer > 0) return;
-  const geom = new THREE.PlaneGeometry(2.1, 1.36);
-  const mat = new THREE.MeshBasicMaterial({
-    map: world.cloudTex,
-    color: 0xb85cff,
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.92,
-  });
-  const mesh = new THREE.Mesh(geom, mat);
-  mesh.position.copy(world.trollRoot.position).add(new THREE.Vector3(0, 1.0, 0));
-  mesh.renderOrder = 25;
+  if (projectiles.length >= 6) {
+    removeProjectileAt(0);
+  }
+  const slot = videoPool.acquire(2.8);
+  const mesh = slot.mesh;
+  mesh.position.copy(world.trollRoot.position).add(tmpVecA.set(0, 1.0, 0));
+  mesh.lookAt(camera.position);
 
   const vel = new THREE.Vector3()
     .subVectors(camera.position, mesh.position)
@@ -186,7 +189,7 @@ function spawnTrollProjectile() {
     .multiplyScalar(12.5 + state.wave * 2.2);
 
   scene.add(mesh);
-  projectiles.push({ mesh, vel, life: 4.5, radius: 1.05 });
+  projectiles.push({ slot, mesh, vel, life: 4.5, radius: 1.25 });
 }
 
 function tryPointerLock() {
@@ -203,6 +206,7 @@ function tryPointerLock() {
 
 function startNewGame() {
   sound.unlock();
+  videoPool.unlock();
   clearProjectiles();
   state.score = 0;
   state.combo = 1;
@@ -236,6 +240,7 @@ function startNewGame() {
 
 function triggerGameOver() {
   state.mode = 'gameover';
+  clearProjectiles();
   if (document.pointerLockElement === canvas && document.exitPointerLock) {
     document.exitPointerLock();
   }
@@ -270,6 +275,7 @@ function shoot() {
   }
 
   sound.unlock();
+  videoPool.unlock();
   state.ammo -= 1;
   state.shotsFired += 1;
   state.fireCooldown = 0.16;
@@ -303,10 +309,7 @@ function shoot() {
       sound.playHit(false);
       state.score += 35 * state.combo;
       state.shotsHit += 1;
-      scene.remove(p.mesh);
-      p.mesh.geometry.dispose();
-      p.mesh.material.dispose();
-      projectiles.splice(i, 1);
+      removeProjectileAt(i);
       hitSomething = true;
       showHitmarker(false);
       break;
@@ -473,7 +476,14 @@ function setupInput() {
 
   muteBtn.addEventListener('click', () => {
     sound.setMuted(!sound.muted);
+    videoPool.setMuted(sound.muted);
     muteBtn.textContent = sound.muted ? '🔇' : '🔊';
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.mode === 'playing') {
+      pauseGame();
+    }
   });
 
   document.querySelectorAll('.qp-btn').forEach((btn) => {
@@ -483,6 +493,7 @@ function setupInput() {
 
 function pauseGame() {
   state.mode = 'paused';
+  videoPool.pauseAll();
   overlay.classList.remove('hidden');
   statsSummary.classList.add('hidden');
   overlayDesc.textContent = 'Juego en pausa. Pulsa continuar para seguir disparando brillos rosas al Troll.';
@@ -491,6 +502,8 @@ function pauseGame() {
 
 function resumeGame() {
   state.mode = 'playing';
+  videoPool.unlock();
+  videoPool.resumeActive();
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
   tryPointerLock();
@@ -657,14 +670,17 @@ function animate(now) {
     for (const m of world.trollMaterials) m.color.setHex(0xffffff);
   }
 
-  // Update Troll projectiles
+  // Update Troll video projectiles
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     p.life -= dt;
     p.mesh.position.addScaledVector(p.vel, dt);
     p.mesh.lookAt(camera.position);
 
-    if (p.mesh.position.distanceTo(camera.position) < 1.65 && state.mode === 'playing') {
+    const dist = p.mesh.position.distanceTo(camera.position);
+    videoPool.updateAudio(p.slot, dist);
+
+    if (dist < 1.65 && state.mode === 'playing') {
       state.playerHp -= 15;
       state.combo = 1;
       state.vignetteTimer = 0.28;
@@ -674,14 +690,12 @@ function animate(now) {
       p.life = 0;
       if (state.playerHp <= 0) {
         triggerGameOver();
+        break;
       }
     }
 
     if (p.life <= 0) {
-      scene.remove(p.mesh);
-      p.mesh.geometry.dispose();
-      p.mesh.material.dispose();
-      projectiles.splice(i, 1);
+      removeProjectileAt(i);
     }
   }
 

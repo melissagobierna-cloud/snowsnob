@@ -16,6 +16,8 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 };
 
 const server = http.createServer((req, res) => {
@@ -37,12 +39,38 @@ const server = http.createServer((req, res) => {
     }
 
     const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const cacheControl =
+      ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json'
+        ? 'no-cache'
+        : 'public, max-age=3600';
+
+    const range = req.headers.range;
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : stats.size - 1;
+      if (Number.isNaN(start) || start >= stats.size || end >= stats.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${stats.size}` });
+        res.end();
+        return;
+      }
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${stats.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Content-Type': contentType,
+        'Cache-Control': cacheControl,
+      });
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control':
-        ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json'
-          ? 'no-cache'
-          : 'public, max-age=3600',
+      'Accept-Ranges': 'bytes',
+      'Content-Length': stats.size,
+      'Content-Type': contentType,
+      'Cache-Control': cacheControl,
     });
     fs.createReadStream(filePath).pipe(res);
   });
