@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildSnowsnobScene } from './sceneBuilder.js';
-import { PinkSparkleSystem } from './sparkles.js';
-import { SoundEngine } from './audio.js';
-import { VideoAttackPool } from './videoProjectiles.js';
+import { buildSnowsnobScene } from './sceneBuilder.js?v=8';
+import { PinkSparkleSystem } from './sparkles.js?v=8';
+import { SoundEngine } from './audio.js?v=8';
+import { VideoAttackPool } from './videoProjectiles.js?v=8';
 
 const canvas = document.getElementById('game-canvas');
 const overlay = document.getElementById('overlay');

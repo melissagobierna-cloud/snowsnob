@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { buildWindowsXpBackground } from './windowsXpBg.js';
-import { buildHouseAndShadow } from './houseAndShadow.js';
+import { buildWindowsXpBackground } from './windowsXpBg.js?v=8';
+import { buildHouseAndShadow } from './houseAndShadow.js?v=8';
 
 function makeQuadFromBounds(bounds, segX = 1, segY = 1) {
   const w = bounds.maxX - bounds.minX;
